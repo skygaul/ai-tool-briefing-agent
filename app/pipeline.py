@@ -18,7 +18,7 @@ from pathlib import Path
 from .agents import planner_prompt, system_prompt
 from .config import Settings
 from .llm import LLM, LLMError, assistant_msg, tool_msg, user_msg
-from .render import draft_issues, render_briefing
+from .render import draft_issues, parse_draft, render_briefing
 from .tools import Toolbox
 
 STAGES = ["created", "planned", "plan_approved", "researched", "drafted", "checked", "final_approved", "published"]
@@ -276,15 +276,40 @@ class Run:
         self.set_stage("researched")
 
     # ------------------------------------------------------------ 3. 초안
-    def fact_view(self) -> list[dict]:
+    def fact_view(self, usable_only: bool = False) -> list[dict]:
         keys = ("id", "claim", "quote", "source_title", "source_url", "published", "date_kind", "official")
-        return [{k: f.get(k) for k in keys} for f in self.state["facts"]]
+        facts = self.usable_facts() if usable_only else self.state["facts"]
+        return [{k: f.get(k) for k in keys} for f in facts]
+
+    def usable_facts(self) -> list[dict]:
+        """작가가 근거로 쓸 수 있는 사실: 날짜가 확인되고 인용이 원문과 일치하는 것."""
+        return [f for f in self.state["facts"] if f.get("published") and f.get("quote_verified")]
+
+    def ensure_usable_facts(self) -> None:
+        """날짜가 확인된 사실이 3개 미만이면 쓸 근거가 없다. 한 번 보강 조사하고, 그래도 부족하면 중단한다.
+
+        이유: 날짜 없는 근거만으로 글을 쓰게 하면 작가가 형식을 잃은 초안을 내고(평가 S2), 검수 재작업이 헛돈다.
+        """
+        s = self.state
+        if len(self.usable_facts()) >= 3:
+            return
+        self.say(f"  날짜가 확인된 사실이 {len(self.usable_facts())}개뿐이라 보강 조사를 합니다 (예산 {SUPPLEMENT_BUDGET}회)")
+        self.phase = "research"
+        self.research(
+            f"주제: {s['topic']}\n지금까지 기록된 사실 {len(s['facts'])}개 중 날짜가 확인된 것은 {len(self.usable_facts())}개입니다. "
+            "날짜가 없는 사실은 글의 근거로 쓸 수 없습니다. 릴리스 노트라면 날짜 제목 아래 항목의 문장을 인용하고, "
+            "아니면 발행일이 확인되는 다른 공식 출처를 찾아 날짜가 확인된 사실을 3개 이상으로 만드세요.", SUPPLEMENT_BUDGET)
+        self.save()
+        if len(self.usable_facts()) < 3:
+            raise Abort(f"근거 부족: 날짜가 확인된 사실이 {len(self.usable_facts())}개뿐입니다(3개 필요). 날짜 없는 근거로는 초안을 쓰지 않고 중단합니다.")
 
     def stage_write(self, rework: list[dict] | None = None) -> None:
+        if not rework:
+            self.ensure_usable_facts()
         self.phase = "write" if not rework else "rework"
         s = self.state
         self.say("\n[3] 각도와 카드뉴스 초안 작성" if not rework else f"  → 초안 수정 ({len(rework)}건 반영)")
-        prompt = f"주제: {s['topic']}\n\n사실 목록(JSON):\n{json.dumps(self.fact_view(), ensure_ascii=False, indent=1)}\n"
+        prompt = f"주제: {s['topic']}\n\n사실 목록(JSON):\n{json.dumps(self.fact_view(usable_only=True), ensure_ascii=False, indent=1)}\n"
         if rework:
             prompt += (f"\n## 재작업 요청\n이전 초안:\n{s['draft']}\n\n지적 사항(JSON):\n{json.dumps(rework, ensure_ascii=False, indent=1)}\n"
                        "지적된 문장만 고치고 전체 초안을 다시 출력하세요.")
@@ -293,8 +318,9 @@ class Run:
         system = system_prompt("writer", s["today"])
         response = self.call_llm("writer", system, [user_msg(prompt)])
         draft = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", response.text.strip())
-        if "카드뉴스" not in draft:
-            retry = self.call_llm("writer", system, [user_msg(prompt + "\n\n지정된 구성(# 각도 3가지 → # 선택한 각도와 이유 → # 카드뉴스 초안 → # 쓰지 못한 내용)을 반드시 지키세요.")])
+        if not parse_draft(draft)["card_list"]:  # 카드가 하나도 파싱되지 않으면 형식을 잃은 것이므로 한 번 다시 요청한다
+            retry = self.call_llm("writer", system, [user_msg(prompt + "\n\n지정된 구성(# 각도 3가지 → # 선택한 각도와 이유 → # 카드뉴스 초안 → # 쓰지 못한 내용)과 "
+                                                                    "`## 카드 N` + `제목:` + `본문:` 형식을 반드시 지키세요. 근거가 부족한 문장은 빼되 카드는 5장 이상 유지하세요.")])
             draft = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", retry.text.strip())
         s["draft"] = draft
         self.set_stage("drafted" if not rework else s["stage"])
@@ -359,6 +385,9 @@ class Run:
                     f"{json.dumps([i for i in verdict['issues'] if i['route_to'] == 'researcher'], ensure_ascii=False, indent=1)}\n"
                     "필요한 사실만 새로 조사해 record_fact로 기록하세요.", SUPPLEMENT_BUDGET)
             self.stage_write(rework=verdict["issues"])
+        if not parse_draft(s["draft"])["card_list"]:
+            # 카드가 하나도 없는 초안은 사람이 승인할 대상이 아니다(자동 승인이면 빈 페이지가 게시된다).
+            raise Abort("초안에 카드가 없어 승인 단계로 넘기지 않고 중단합니다. 근거 사실이 부족하거나 작가가 형식을 지키지 못했습니다.")
         self.set_stage("checked")
 
     # ------------------------------------------------------------ 승인 2

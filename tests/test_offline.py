@@ -261,6 +261,44 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.facts[0]["published"] = None
         self.assertTrue(any(i["type"] == "missing_date" for i in draft_issues(GOOD_DRAFT, self.facts)))
 
+    def test_missing_date_routing_follows_dated_fact_count(self):
+        undated_two = [dict(f) for f in self.facts]
+        undated_two[0]["published"] = None
+        route = [i["route_to"] for i in draft_issues(GOOD_DRAFT, undated_two) if i["type"] == "missing_date"]
+        self.assertTrue(route and set(route) == {"researcher"})  # 날짜 확인 2개 < 3 → 리서처가 날짜 있는 출처를 찾아야 함
+        many = [dict(f, id=f"f{i}") for i, f in enumerate(self.facts * 2, 1)]
+        many[0]["published"] = None
+        route = [i["route_to"] for i in draft_issues(GOOD_DRAFT, many) if i["type"] == "missing_date"]
+        self.assertTrue(route and set(route) == {"writer"})  # 날짜 확인 5개 ≥ 3 → 작가가 문장을 빼면 됨
+
+    def test_undated_facts_trigger_supplement_then_abort(self):
+        run, _ = self._run([{"issues": []}])
+        run.state["facts"] = [dict(f, published=None if i else "2026-11-20") for i, f in enumerate(self.facts)]
+        called = []
+        run.research = lambda *a, **k: called.append(1) or ""
+        with self.assertRaises(Abort) as ctx:
+            run.ensure_usable_facts()
+        self.assertEqual(len(called), 1)  # 보강 조사는 한 번만
+        self.assertIn("날짜가 확인된 사실", str(ctx.exception))
+        run.state["facts"] = [dict(f) for f in self.facts]
+        run.ensure_usable_facts()  # 날짜 있는 사실 3개면 조사 없이 통과
+        self.assertEqual(len(called), 1)
+
+    def test_writer_sees_only_usable_facts(self):
+        run, _ = self._run([{"issues": []}])
+        run.state["facts"] = [dict(f, published=None if i == 0 else "2026-11-20") for i, f in enumerate(self.facts)]
+        self.assertEqual([f["id"] for f in run.fact_view(usable_only=True)], ["f2", "f3"])
+        self.assertEqual(len(run.fact_view()), 3)
+
+    def test_draft_without_cards_is_not_sent_to_approval(self):
+        run, _ = self._run([{"issues": []}])
+        run.state["draft"] = "# 각도 3가지\n내용 없음\n# 카드뉴스 초안\n(비어 있음)"
+        run.state["facts"] = self.facts
+        run.check = lambda: {"verdict": "pass", "round": 1, "issues": [], "unchecked": [], "checked_sentences": 0}
+        with self.assertRaises(Abort):
+            run.stage_check_loop()
+        self.assertNotEqual(run.state["stage"], "checked")
+
     def test_render_escapes_html(self):
         state = new_state("<script>alert(1)</script>", None, "r")
         state["facts"] = self.facts

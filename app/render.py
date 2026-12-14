@@ -62,6 +62,10 @@ def draft_issues(md: str, facts: list[dict]) -> list[dict]:
     parsed = parse_draft(md)
     cards = parsed["card_list"]
     by_id = {f["id"]: f for f in facts}
+    # 날짜 없는 사실은 작가가 만들 수 없다. 날짜가 확인된 사실이 충분하면 그 문장을 빼면 되지만(writer),
+    # 3개 미만이면 빼면 쓸 근거가 남지 않으므로 리서처가 날짜가 확인되는 출처를 찾아야 한다.
+    dated = sum(1 for f in facts if f.get("published"))
+    missing_date_route = "writer" if dated >= 3 else "researcher"
     if not 5 <= len(cards) <= 9:
         issues.append({"where": "카드뉴스 초안", "sentence": f"카드 {len(cards)}장", "type": "format",
                        "detail": "카드는 5~9장이어야 합니다.", "route_to": "writer", "source": "code"})
@@ -75,7 +79,7 @@ def draft_issues(md: str, facts: list[dict]) -> list[dict]:
             elif fid in by_id and not by_id[fid].get("published"):
                 issues.append({"where": f"카드 {card['n']}", "sentence": f"[{fid}]", "type": "missing_date",
                                "detail": f"{fid}의 출처에서 날짜를 확인하지 못했습니다. 이 사실을 쓰지 말고 다른 사실로 바꾸거나 문장을 삭제하세요.",
-                               "route_to": "writer", "source": "code"})
+                               "route_to": missing_date_route, "source": "code"})
         if not FACT_REF.search(card["body"]) and 1 < card["n"] < len(cards):
             issues.append({"where": f"카드 {card['n']}", "sentence": card["body"][:80], "type": "no_basis",
                            "detail": "사실 카드에 근거 사실 ID가 없습니다.", "route_to": "writer", "source": "code"})

@@ -9,3 +9,4 @@
 | --- | --- | --- | --- |
 | 2026-12-14 | Harness v2로 처음 구성 | 전체 | - |
 | 2026-12-14 | 날짜 규칙에 항목 날짜(인용문 앞 날짜 제목) 추정 추가, 릴리스 노트는 날짜 제목 아래 문장을 인용하도록 안내 | skills/fact-research, agents/researcher, app/tools.py | 평가 S2: 날짜가 본문 항목 제목에만 있는 페이지에서 사실 전부 published=null |
+| 2026-12-14 | 날짜 없는 사실 라우팅을 문서와 일치(날짜 확인 3개 미만이면 researcher), 날짜 확인 사실 3개 미만이면 보강 조사 후 중단, 작가는 날짜 있는 사실만 받음, 재작업에서도 카드 형식 유지, 카드 0장 초안은 승인 단계로 넘기지 않음 | skills/fact-check-rules, skills/card-news-writing, app/pipeline.py, app/render.py, app/agents.py | 평가 S2: 문서(missing_date→researcher)와 코드(→writer) 불일치로 재작업이 헛돌고 카드 0장 초안이 게시됨 |
