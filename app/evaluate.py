@@ -196,7 +196,19 @@ def failure_rows(runs: list[dict]) -> list[tuple]:
     return rows
 
 
+def read_memo() -> str | None:
+    """사람이 쓴 분석 메모(자리표시자가 아닌 것)를 보고서에서 꺼낸다. run/report가 다시 만들어도 지우지 않기 위해서다."""
+    if not REPORT_FILE.is_file():
+        return None
+    text = REPORT_FILE.read_text(encoding="utf-8")
+    if "## 분석 메모" not in text:
+        return None
+    memo = text.split("## 분석 메모", 1)[1]
+    return None if "_(실행 후 작성)_" in memo else memo
+
+
 def write_report(config: dict, runs: list[dict]) -> None:
+    memo = read_memo()
     lines = ["# 평가 보고서", "",
              f"생성: {datetime.now().strftime('%Y-%m-%d %H:%M')} · 원자료: [results.json](results.json) · 시나리오: [scenarios.json](scenarios.json)", "",
              "방법: 시나리오 × 설정 조합을 자동 승인으로 1회씩 실행. 검색·페이지 결과는 캐시로 고정(같은 시나리오의 두 번째 설정은 첫 번째가 받은 자료를 재사용). "
@@ -248,7 +260,10 @@ def write_report(config: dict, runs: list[dict]) -> None:
     for row in failure_rows(runs):
         lines.append("| " + " | ".join(str(c).replace("|", "/") for c in row) + " |")
     lines += ["", "> 위 표는 코드가 감지한 사실만 담았다. 원인 분석과 개선 조치는 사람이 읽고 아래에 덧붙인다.", "", "## 분석 메모", "", "_(실행 후 작성)_", ""]
-    REPORT_FILE.write_text("\n".join(lines), encoding="utf-8")
+    text = "\n".join(lines)
+    if memo:
+        text = text.split("## 분석 메모", 1)[0] + "## 분석 메모" + memo
+    REPORT_FILE.write_text(text, encoding="utf-8")
 
 
 def cmd_report(_args) -> int:
@@ -260,12 +275,7 @@ def cmd_report(_args) -> int:
     for r in runs:  # 성공 기준이 바뀌어도 저장된 원자료로 다시 판정한다
         r["outcome_ok"] = outcome_ok(r["expect"], r)
     save_results(runs)
-    existing = REPORT_FILE.read_text(encoding="utf-8") if REPORT_FILE.is_file() else ""
-    memo = existing.split("## 분석 메모", 1)[1] if "## 분석 메모" in existing else None
     write_report(config, runs)
-    if memo and "_(실행 후 작성)_" not in memo:  # 사람이 쓴 분석 메모는 보고서를 다시 만들어도 유지한다
-        text = REPORT_FILE.read_text(encoding="utf-8").split("## 분석 메모", 1)[0]
-        REPORT_FILE.write_text(text + "## 분석 메모" + memo, encoding="utf-8")
     print(f"보고서: {REPORT_FILE}")
     return 0
 
