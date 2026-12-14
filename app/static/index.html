@@ -38,6 +38,21 @@
   .now { font-size:13px; margin:2px 0 6px; color:var(--ink); } .now::before { content:"●"; color:var(--brand); margin-right:6px; }
   details.more { margin-top:10px; } details.more summary { cursor:pointer; font-size:12px; color:var(--mute); }
   details.more .metrics { margin-top:8px; }
+  .guide-btn { background:var(--card); }
+  dialog#guide { width:min(540px,calc(100vw - 32px)); padding:20px 22px; border:1.5px solid var(--ink); border-radius:8px; background:var(--card); color:var(--ink); box-shadow:5px 5px 0 var(--line); }
+  dialog#guide::backdrop { background:rgba(35,48,63,.55); }
+  dialog#guide h2 { font:800 20px/1.4 var(--serif); margin:0; } dialog#guide .lead { font-size:13px; color:var(--mute); margin:2px 0 0; }
+  dialog#guide .x { position:absolute; top:12px; right:14px; border:none; background:none; box-shadow:none; font-size:22px; line-height:1; padding:4px 8px; color:var(--mute); }
+  dialog#guide ol { list-style:none; margin:14px 0 0; padding:0; display:flex; flex-direction:column; gap:10px; }
+  dialog#guide li { display:flex; gap:10px; font-size:13px; line-height:1.55; }
+  dialog#guide li .n { flex:none; width:24px; height:24px; border-radius:50%; background:var(--brand); color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  dialog#guide li .n.h { background:var(--butter); color:var(--ink); }
+  dialog#guide li span.d { color:var(--mute); }
+  dialog#guide .tip { margin-top:14px; padding:9px 12px; background:#EEE8DA; border-radius:6px; font-size:12px; line-height:1.55; }
+  dialog#guide .foot { display:flex; align-items:center; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  dialog#guide .foot label { display:flex; align-items:center; gap:6px; margin:0; font-size:12px; }
+  dialog#guide .foot input { width:15px; height:15px; margin:0; padding:0; }
+  dialog#guide .foot .hint { margin-left:auto; font-size:11px; color:var(--mute); }
   button.off { background:#D8DEE5; color:#5D6A78; box-shadow:none; border-color:#B9C3CE; }
   .fl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:2px 0 4px; }
   .fl .lb { font-size:12px; color:var(--mute); }
@@ -76,10 +91,29 @@
 <header>
   <h1>FactBrew</h1>
   <span class="sub">AI·생산성 툴 브리핑 에이전트</span>
-  <span class="sub" id="cfg"></span>
   <span style="flex:1"></span>
+  <button type="button" class="guide-btn" id="guideOpen" aria-haspopup="dialog">? 사용법</button>
   <label id="codeBox" class="codebox" hidden>접속 코드 <input id="code" type="password" placeholder="제출 폼에 적힌 코드" autocomplete="off" aria-label="접속 코드"></label>
 </header>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <button type="button" class="x" id="guideX" aria-label="닫기">×</button>
+  <h2 id="guideTitle">FactBrew 사용법</h2>
+  <p class="lead">주제 하나로 출처가 검증된 브리핑과 카드뉴스를 만듭니다.</p>
+  <ol>
+    <li><span class="n">1</span><div><b>주제 입력</b><br><span class="d">왼쪽 "새 브리핑"에 툴 이름이나 주제를 쓰고 시작합니다. 숏폼 대본·블로그 초안이 필요하면 체크하세요.</span></div></li>
+    <li><span class="n h">2</span><div><b>조사 계획 승인</b><br><span class="d">검색어를 확인하고 승인합니다. 바꾸고 싶으면 수정 지시를 적으세요.</span></div></li>
+    <li><span class="n">3</span><div><b>자동 조사·작성·검수</b><br><span class="d">공식 자료에서 사실을 모아 원문 인용과 대조하고, 초안을 검수합니다. 필요하면 최대 2번 다시 씁니다.</span></div></li>
+    <li><span class="n h">4</span><div><b>최종본 승인</b><br><span class="d">초안과 검수 결과를 확인하고 승인하면 페이지가 게시됩니다.</span></div></li>
+    <li><span class="n">5</span><div><b>결과 열기</b><br><span class="d">게시 후 위쪽 버튼 4개(브리핑, 카드뉴스, 숏폼, 블로그)가 켜지고, 새 창에서 열립니다.</span></div></li>
+  </ol>
+  <div class="tip">카드 이미지를 저장하기 전에 계정 이름을 입력하세요. 서버가 쉬고 있으면 첫 접속이 느릴 수 있습니다.</div>
+  <div class="tip" id="guideLimits" style="margin-top:8px"></div>
+  <div class="foot">
+    <label><input type="checkbox" id="guideHide"> 다시 보지 않기</label>
+    <span class="hint">나중에 위쪽 "사용법"에서 다시 볼 수 있어요</span>
+    <button type="button" class="primary" id="guideStart">시작하기</button>
+  </div>
+</dialog>
 <main>
   <aside>
     <div class="card">
@@ -123,7 +157,7 @@ const STAGE_LABEL = { created: "시작", planned: "계획", plan_approved: "승�
 
 async function loadConfig() {
   const c = await (await fetch("/api/config")).json();
-  $("cfg").textContent = `모델 ${c.model} · 검색·열람 ${c.limits.tool_calls}회 · 재작업 ${c.limits.rework}회 · ${c.limits.seconds}초 · 토큰 ${c.limits.tokens.toLocaleString()}`;
+  $("guideLimits").textContent = `이 서비스의 안전 한도: 모델 ${c.model} · 검색·열람 ${c.limits.tool_calls}회 · 재작업 ${c.limits.rework}회 · ${c.limits.seconds}초 · 토큰 ${c.limits.tokens.toLocaleString()}`;
   if (c.needs_code) { $("codeBox").hidden = false; $("code").value = sessionStorage.getItem("code") || ""; }
 }
 let showStopped = false;
@@ -280,6 +314,21 @@ async function openPage(path) {
 const openResult = () => openPage("/briefing/");
 const openCardnews = () => openPage("/cardnews/");
 loadConfig().then(loadRuns);
+
+// 사용법 안내: 처음 접속하면 자동으로 열고, '다시 보지 않기'를 고르면 이 브라우저에서는 자동으로 열지 않는다. 위쪽 버튼으로 언제든 다시 연다.
+(function () {
+  const dlg = $("guide"), KEY = "factbrew-guide-hidden";
+  const stored = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
+  const store = (v) => { try { v ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {} };
+  const open = () => { $("guideHide").checked = stored(); if (!dlg.open) dlg.showModal(); };
+  const close = () => { store($("guideHide").checked); dlg.close(); };
+  $("guideOpen").onclick = open;
+  $("guideStart").onclick = close;
+  $("guideX").onclick = close;
+  dlg.addEventListener("cancel", () => store($("guideHide").checked));  // Esc로 닫을 때도 체크 상태를 저장
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });  // 바깥 영역을 누르면 닫는다
+  if (!stored() && typeof dlg.showModal === "function") dlg.showModal();
+})();
 </script>
 </body>
 </html>
