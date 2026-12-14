@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from .render import FACT_REF, URL_RE, strip_refs
+from .render import FACT_REF, HYPE_WORDS, URL_RE, hype_found, strip_refs
 
 FORMAT_LABELS = {"short": "숏폼 대본", "blog": "블로그 초안"}
 SHORT_SCENES = (4, 6)
@@ -19,13 +19,6 @@ BLOG_FAQ = (2, 3)
 BLOG_TAGS = (5, 10)
 BLOG_CHARS = (900, 3500)  # 목표 약 2,000자. 사실이 5개 안팎이면 모델이 1,200자도 채우기 어려워 하한을 낮췄다
 # 사실보다 강한 표현. 모델 검수는 수식어를 놓치기 쉬워서 단어 목록은 코드가 먼저 막는다(긴 글일수록 끼어들기 쉽다).
-HYPE_WORDS = ("혁신", "완벽", "파격", "획기적", "압도적", "최초", "극대화", "눈에 띄게", "대폭")
-
-
-def hype_found(text: str) -> list[str]:
-    return [w for w in HYPE_WORDS if w in text]
-
-
 # ---------------------------------------------------------------- 숏폼 대본
 def parse_short(text: str) -> dict:
     title = re.search(r"^[ \t]*제목\s*[:：]\s*(.+)$", text, re.MULTILINE)

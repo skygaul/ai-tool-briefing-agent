@@ -411,11 +411,30 @@ class RenderAndPipelineTests(unittest.TestCase):
         state["facts"] = self.facts
         self.assertNotIn("미정", render_briefing(state))
         # 선택 줄이 "- 선택한 각도: ..." 라벨을 달고 와도 요약에 라벨이 두 번 나오지 않는다
-        state["draft"] = GOOD_DRAFT.replace("새 기능 소개 — 근거가 가장 많음 [f1]",
-                                            "- 선택한 각도: 새 기능 소개 (근거가 가장 많음)")
+        # 선택 이유 문장(작가의 설명)은 요약에 쓰지 않고, 고른 각도의 이름만 쓴다
         page = render_briefing(state)
         self.assertIn("선택한 각도: 새 기능 소개", page)
-        self.assertNotIn("선택한 각도: 선택한 각도", page)
+        self.assertNotIn("근거가 가장 많음", page.split("한 줄 요약")[1].split("핵심 사실")[0])
+        # 어느 각도인지 모호하면 각도 문장을 쓰지 않는다
+        state["draft"] = GOOD_DRAFT.replace("새 기능 소개 — 근거가 가장 많음 [f1]", "가장 풍부하고 명확한 각도를 골랐습니다.")
+        self.assertNotIn("선택한 각도", render_briefing(state).split("핵심 사실")[0])
+
+    def test_empty_skipped_section_is_hidden_and_sources_are_grouped(self):
+        state = new_state("t", None, "20261214-000000")
+        state["draft"] = GOOD_DRAFT.replace("# 쓰지 못한 내용", "# 쓰지 못한 내용\n- 없음 (모두 반영되었습니다.)") if "# 쓰지 못한 내용" in GOOD_DRAFT else GOOD_DRAFT + "\n# 쓰지 못한 내용\n- 없음 (모두 반영되었습니다.)\n"
+        state["facts"] = self.facts  # 같은 URL·같은 날짜 3개
+        page = render_briefing(state)
+        self.assertIn("특별히 표시할 주의 사항이 없습니다", page)
+        sources = page.split('id="src-f1"')[0].rsplit("<ol>", 1)[1] if False else page.split("출처 목록")[-1]
+        self.assertEqual(sources.count("<li>"), 1)
+        for fid in ("f1", "f2", "f3"):
+            self.assertIn(f'id="src-{fid}"', page)
+
+    def test_hype_words_are_flagged_in_cards_angles_and_posts(self):
+        found = draft_issues(GOOD_DRAFT.replace("새 기능 소개 [f1]", "이미지 편집의 혁신 [f1]", 1), self.facts, require_posts=False)
+        self.assertTrue(any(i["type"] == "overclaim" and i["where"].startswith("각도") for i in found))
+        found = draft_issues(GOOD_DRAFT.replace("내용 1", "완벽한 내용 1", 1), self.facts, require_posts=False)
+        self.assertTrue(any(i["type"] == "overclaim" and i["where"].startswith("카드") for i in found))
 
     def test_briefing_page_carries_its_own_csp(self):
         # 화면이 blob:로 페이지를 열면 서버의 CSP 응답 헤더가 사라지므로 페이지 자체에도 같은 정책이 있어야 한다
