@@ -93,6 +93,16 @@ h2{font-size:17px}
 .card[data-theme="navy"]{--bgc:#14233A;--tx:#F2F5FA;--t2:#B9C6DA;--t3:#B9C6DA;--tb:#D3DCEA;--ac:#7FD1C7;--dot:#7FD1C7;--ln:rgba(127,209,199,.5);--chipbg:rgba(127,209,199,.14)}
 .card[data-theme="navy"] .bg{background:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px);background-size:calc(var(--u)*8) calc(var(--u)*8)}
 .card[data-theme]:not([data-theme="navy"]) .bg,.card[data-theme] .scrim{display:none}
+
+/* 배경 이미지(선택): 그림 위에 테마 배경색을 글이 있는 쪽부터 덮는다. 표지·마무리는 글이 아래라 위가 보이고, 사실 카드는 아래가 비친다 */
+.pic,.veil{position:absolute;inset:0;display:none}
+.pic{background-size:cover;background-position:center top;background-repeat:no-repeat}
+.pic.flip{transform:scaleX(-1)}
+.card[data-bg="on"] .pic,.card[data-bg="on"] .veil{display:block}
+.card[data-bg="on"] .bg,.card[data-bg="on"] .scrim{display:none}
+.card[data-bg="on"] .veil{background:linear-gradient(180deg,color-mix(in srgb,var(--bgc) 66%,transparent) 0%,color-mix(in srgb,var(--bgc) 8%,transparent) 15%,color-mix(in srgb,var(--bgc) 76%,transparent) 40%,var(--bgc) 64%)}
+.card[data-bg="on"][data-kind="fact"] .veil{background:linear-gradient(180deg,var(--bgc) 0%,var(--bgc) 40%,color-mix(in srgb,var(--bgc) 62%,transparent) 72%,color-mix(in srgb,var(--bgc) 36%,transparent) 100%)}
+{{BG_STYLE}}
 </style>
 </head>
 <body>
@@ -100,6 +110,7 @@ h2{font-size:17px}
   <header class="bar">
     <div><h1>{{TITLE}}</h1><p class="sub">{{SUBTITLE}}</p></div>
     <div class="tools">
+      <label for="bgsel" id="bgwrap">배경 <select id="bgsel" aria-label="카드 배경 이미지"><option value="off">없음</option><option value="on">추상 배경</option></select></label>
       <label for="theme">디자인 <select id="theme" aria-label="카드 디자인"><option value="dark">다크 브리프 (기본)</option><option value="paper">크림 종이</option><option value="blue">블루 솔리드</option><option value="butter">버터 옐로</option><option value="white">미니멀 화이트</option><option value="green">그린 노트</option><option value="navy">네이비 그리드</option></select></label>
       <label for="handle">계정 이름 <input id="handle" aria-describedby="status" type="text" value="@your_handle" autocomplete="off" maxlength="30"></label>
       <button id="zip" class="primary" type="button">모든 이미지 저장 (zip)</button>
@@ -137,6 +148,17 @@ h2{font-size:17px}
     try { localStorage.setItem("cardnews-theme", v); } catch (e) {}
   }
   themeSel.addEventListener("change", applyTheme); applyTheme();
+
+  // 배경 이미지: 켜면 카드에 data-bg="on"을 붙인다(PNG 저장 때 복제본에도 따라간다). 배경이 없는 페이지에서는 선택 칸을 숨긴다
+  var bgSel = $("#bgsel");
+  if (!document.querySelector(".pic")) { $("#bgwrap").hidden = true; }
+  try { var sb = localStorage.getItem("cardnews-bg"); if (sb === "on") bgSel.value = "on"; } catch (e) {}
+  function applyBg() {
+    var on = bgSel.value === "on" && !$("#bgwrap").hidden;
+    document.querySelectorAll(".card").forEach(function (c) { if (on) c.setAttribute("data-bg", "on"); else c.removeAttribute("data-bg"); });
+    try { localStorage.setItem("cardnews-bg", bgSel.value); } catch (e) {}
+  }
+  bgSel.addEventListener("change", applyBg); applyBg();
 
   // 카드 → PNG: 계산된 스타일을 모두 인라인으로 복사해 SVG foreignObject에 넣고 캔버스에 그린다(외부 라이브러리 없음)
   function inlineStyles(src, dst) {

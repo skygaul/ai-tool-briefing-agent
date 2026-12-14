@@ -397,6 +397,24 @@ class RenderAndPipelineTests(unittest.TestCase):
                 self.assertIn(f'.card[data-theme="{name}"]', tpl)
         self.assertIn('THEMES = ["dark", "paper", "blue", "butter", "white", "green", "navy"]', tpl)
 
+    def test_cardnews_background_images_alternate_and_degrade_without_files(self):
+        from app.cardnews import background_uris, pic_html, render_cardnews
+        uris = background_uris("Notion AI 최근 업데이트")
+        self.assertEqual(sorted(uris), ["a", "b"])
+        self.assertTrue(all(u.startswith("data:image/svg+xml;base64,") for u in uris.values()))
+        self.assertEqual(background_uris("Notion AI 최근 업데이트"), uris)  # 같은 주제는 항상 같은 세트
+        self.assertIn('class="pic pa"', pic_html(1, True))
+        self.assertIn('class="pic pb"', pic_html(2, True))
+        self.assertIn("pa flip", pic_html(3, True))  # 3·4번째 카드는 좌우를 뒤집는다
+        self.assertNotIn("flip", pic_html(5, True))  # 5·6번째는 다시 원래 방향
+        self.assertEqual(pic_html(1, False), "")
+        self.assertEqual(background_uris("x", Path(tempfile.mkdtemp())), {})  # 파일이 없으면 옵션을 숨긴다
+        state = new_state("테스트 주제", None, "20261214-000001")
+        state["today"] = "2026-12-14"
+        state["draft"] = "# 카드뉴스 초안\n\n### 카드 1\n제목: 표지\n본문: 내용\n"
+        page = render_cardnews(state)
+        self.assertNotIn("{{", page)  # 자리 표시자가 남지 않는다
+
     def test_cardnews_escapes_text_and_skips_unmatched_highlight(self):
         state = new_state("<img src=x onerror=alert(1)>", None, "20261214-000000")
         evil = GOOD_DRAFT.replace("제목: 카드 제목 2\n강조: 제목", "제목: <b>굵게</b> 제목\n강조: 없는말")
