@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .config import ROOT, Settings, get_settings
+from .formats import format_status
 from .llm import LLMError, get_llm
 from .pipeline import STAGES, Abort, Run
 from .throttle import FailureLimiter
@@ -211,6 +212,7 @@ def get_run(run_id: str):
         "draft": state["draft"], "verdicts": state["verdicts"], "rework_count": state["rework_count"],
         "approvals": state["approvals"], "metrics": state["metrics"], "has_output": bool(state["output_path"]),
         "has_cardnews": bool(state.get("cardnews_path")),
+        "formats": format_status(state),
     }
 
 

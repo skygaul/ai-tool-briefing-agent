@@ -177,6 +177,31 @@ def blog_issues(parsed: dict, facts: list[dict], by_id: dict, missing_date_route
         add(where, "", "format", f"본문이 {chars}자입니다(허용 {BLOG_CHARS[0]:,}~{BLOG_CHARS[1]:,}자, 목표 약 2,000자). {direction}.")
 
 
+# ---------------------------------------------------------------- 화면용 상태
+def format_status(state: dict) -> list[dict]:
+    """요청한 형식별 진행 상태와 붙여 넣을 글. 앱 화면이 보여 준다."""
+    from .render import parse_draft  # 순환 가져오기를 피하려고 여기서 가져온다
+    formats = [f for f in ("short", "blog") if f in (state.get("formats") or [])]
+    if not formats:
+        return []
+    drafted = bool(state.get("draft"))
+    parsed = parse_draft(state["draft"]) if drafted else None
+    out = []
+    for key in formats:
+        item = {"key": key, "label": FORMAT_LABELS[key], "state": "pending", "summary": "", "text": ""}
+        if drafted:
+            if key == "short" and parsed["short_script"]["scenes"]:
+                final = short_final(parsed["short_script"])
+                item.update(state="ready", text=final["text"], summary=f"장면 {final['scenes']}개 · 대사 {final['chars']:,}자 · 약 {final['seconds']}초")
+            elif key == "blog" and (parsed["blog_draft"]["sections"] or parsed["blog_draft"]["intro"]):
+                final = blog_final(parsed["blog_draft"], state["facts"])
+                item.update(state="ready", text=final["markdown"], summary=f"소제목 {final['sections']}개 · 본문 {final['chars']:,}자 · 출처 {final['sources']}곳")
+            else:
+                item.update(state="missing", summary="초안에 이 형식이 없습니다. 재작업이나 다시 실행이 필요합니다.")
+        out.append(item)
+    return out
+
+
 # ---------------------------------------------------------------- 공통 진입점
 def format_issues(parsed: dict, facts: list[dict], by_id: dict, missing_date_route: str, formats) -> list[dict]:
     issues: list[dict] = []

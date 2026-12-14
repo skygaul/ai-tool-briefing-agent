@@ -666,6 +666,19 @@ class LongFormatTests(unittest.TestCase):
         state["formats"] = []
         self.assertNotIn('id="post-short"', render_cardnews(state))
 
+    def test_format_status_for_screen(self):
+        from app.formats import format_status
+        state = new_state("토픽", None, "20261214-000000", ("short", "blog"))
+        state["facts"] = self.FACTS
+        self.assertEqual([i["state"] for i in format_status(state)], ["pending", "pending"])  # 초안 전
+        state["draft"] = self.CARDS + self.short()
+        got = {i["key"]: i for i in format_status(state)}
+        self.assertEqual(got["short"]["state"], "ready")
+        self.assertIn("대사:", got["short"]["text"])
+        self.assertEqual(got["blog"]["state"], "missing")
+        state["formats"] = []
+        self.assertEqual(format_status(state), [])
+
     def test_writer_prompt_includes_only_requested_skills(self):
         base = system_prompt("writer", "2026-12-14")
         both = system_prompt("writer", "2026-12-14", formats=("short", "blog"))
