@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(prog="briefing-agent", description="AI·생산성 툴 콘텐츠 브리핑 에이전트")
+    parser = argparse.ArgumentParser(prog="briefing-agent", description="FactBrew: AI·생산성 툴 콘텐츠 브리핑 에이전트")
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_p = sub.add_parser("run", help="새 주제로 실행")

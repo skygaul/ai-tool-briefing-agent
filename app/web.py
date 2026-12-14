@@ -28,7 +28,7 @@ APPROVAL_TIMEOUT = 30 * 60  # 사람이 이 시간 안에 응답하지 않으면
 MAX_CONCURRENT = 2
 
 settings: Settings = get_settings()
-app = FastAPI(title="AI·생산성 툴 브리핑 에이전트")
+app = FastAPI(title="FactBrew · AI·생산성 툴 브리핑 에이전트")
 _llm = None
 _active: dict[str, "WebRun"] = {}
 _lock = threading.Lock()
