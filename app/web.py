@@ -130,6 +130,12 @@ class Approval(BaseModel):
     text: str = Field(default="", max_length=500)
 
 
+@app.get("/healthz")
+def healthz():
+    """호스팅 서비스의 상태 확인용(인증·외부 호출 없음)."""
+    return {"ok": True}
+
+
 @app.get("/api/config")
 def config():
     """접속 코드 필요 여부만 알려 준다(인증 불필요)."""

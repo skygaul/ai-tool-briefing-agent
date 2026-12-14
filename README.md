@@ -83,6 +83,16 @@ http://localhost:8000 에서 주제를 입력하고, 두 번의 승인 카드에
 python -m unittest discover -s tests -v
 ```
 
+## 배포 (Render 무료 웹 서비스)
+
+저장소의 [render.yaml](render.yaml)이 배포 설정이다(빌드 `pip install -r requirements.txt`, 시작 `uvicorn app.web:app --host 0.0.0.0 --port $PORT`, 상태 확인 `/healthz`).
+
+1. Render 대시보드에서 **New → Blueprint**로 이 GitHub 저장소를 연결한다.
+2. 서비스의 **Environment**에서 비밀값 3개를 직접 입력한다. `GEMINI_API_KEY`, `SEARCH_API_KEY`, `ACCESS_CODE`(공개 URL 보호용 접속 코드, 반드시 설정). 이 값들은 저장소에 없고 Render에만 저장된다.
+3. 배포가 끝나면 `https://<서비스 이름>.onrender.com`에서 접속 코드를 넣고 사용한다.
+
+주의: 무료 인스턴스는 15분 동안 요청이 없으면 잠들고 첫 요청에 수십 초 걸린다. 디스크가 임시라서 재배포·재시작 때 실행 기록과 결과 페이지가 사라진다(위 「알려진 한계」).
+
 ## 환경 변수
 
 | 변수 | 설명 |

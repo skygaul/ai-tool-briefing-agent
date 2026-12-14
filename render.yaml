@@ -1,0 +1,27 @@
+# Render Blueprint: 저장소를 Blueprint로 연결하면 이 설정으로 웹 서비스가 만들어진다.
+# 비밀값(sync: false)은 파일에 쓰지 않고 Render 대시보드의 Environment에서 직접 입력한다.
+services:
+  - type: web
+    name: ai-tool-briefing-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.web:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL_RESEARCHER
+        value: gemini-3.5-flash-lite
+      - key: LLM_MODEL_WRITER
+        value: gemini-3.5-flash-lite
+      - key: LLM_MODEL_FACT_CHECKER
+        value: gemini-3.5-flash-lite
+      - key: DAILY_RUN_LIMIT
+        value: "10"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SEARCH_API_KEY
+        sync: false
+      - key: ACCESS_CODE
+        sync: false
