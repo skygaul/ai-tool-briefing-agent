@@ -197,7 +197,7 @@ def list_runs():
             if sf.is_file() and RUN_ID.match(path.name):
                 s = json.loads(sf.read_text(encoding="utf-8"))
                 out.append({"run_id": s["run_id"], "topic": s["topic"], "stage": s["stage"], "status": status_of(s, s["run_id"]),
-                            "facts": len(s["facts"]), "aborted": s.get("aborted")})
+                            "facts": len(s["facts"]), "aborted": s.get("aborted"), "formats": s.get("formats") or []})
     return out
 
 

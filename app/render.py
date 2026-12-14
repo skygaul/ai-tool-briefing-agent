@@ -30,8 +30,8 @@ def esc(text) -> str:
 
 
 def link_refs(escaped_text: str) -> str:
-    """이스케이프된 텍스트의 [f3]를 출처 목록으로 이어지는 링크로 바꾼다."""
-    return FACT_REF.sub(lambda m: f'<a href="#src-{m.group(1)}">[{m.group(1)}]</a>', escaped_text)
+    """이스케이프된 텍스트의 [f3]를 출처 목록으로 이어지는 작은 위첨자 링크(f3)로 바꾼다. 본문 줄글을 방해하지 않게 하려는 것이다."""
+    return FACT_REF.sub(lambda m: f'<sup class="ref"><a href="#src-{m.group(1)}" title="근거 {m.group(1)}의 출처로 이동">{m.group(1)}</a></sup>', escaped_text)
 
 
 def parse_draft(md: str) -> dict:

@@ -368,9 +368,11 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.assertEqual(specs[1]["host"], "notion.com")
         self.assertEqual(specs[1]["date"], "2026-11-20")
         page = render_cardnews(state)
-        self.assertEqual(page.count('class="card a"'), 6)
+        self.assertEqual(page.count('<article class="card a'), 6)
         self.assertIn("<em>제목</em>", page)  # 강조 단어는 제목 안에 있을 때만 칠한다
-        self.assertIn("“quote 3 text”", page)
+        self.assertNotIn("quote 3 text", page.split('aria-label="플랫폼별 글"')[0])  # 원문 인용은 카드 이미지에 넣지 않는다
+        self.assertIn("notion.com · 발행일 2026-11-20", page)  # 출처·날짜 칩은 남긴다
+        self.assertNotIn('class="win"', page)
         self.assertIn("script-src 'unsafe-inline'", page)
         self.assertNotIn("{{", page)
         self.assertNotIn("[f1]", page)  # 근거 ID는 화면과 이미지에 나오지 않는다

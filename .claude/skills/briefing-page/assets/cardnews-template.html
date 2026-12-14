@@ -59,11 +59,6 @@ h2{font-size:17px}
 .a .top .pg i{font-style:normal;color:var(--pt);font-weight:900}
 .a .src{font-size:calc(var(--u)*2.6);margin-top:calc(var(--u)*2);color:rgba(255,255,255,.7)}
 .a .src b{font-weight:900;letter-spacing:.08em;margin-right:calc(var(--u)*1.5);color:#fff}
-.a .win{position:absolute;left:calc(var(--u)*11);right:calc(var(--u)*11);top:calc(var(--u)*25);height:calc(var(--u)*36);border-radius:calc(var(--u)*3);border:.calc(var(--u)*4) solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);overflow:hidden}
-.a .win i{display:block;height:calc(var(--u)*5.5);border-bottom:.calc(var(--u)*3) solid rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
-.a .win u{display:block;height:calc(var(--u)*2);margin:calc(var(--u)*3.2) calc(var(--u)*4) 0;border-radius:calc(var(--u)*1);background:rgba(255,255,255,.16);text-decoration:none}
-.a .win u:nth-of-type(2){width:60%}
-.a .win u:nth-of-type(3){width:75%;background:color-mix(in srgb,var(--pt) 60%,transparent)}
 .a .k{font-size:calc(var(--u)*3.1);font-weight:900;letter-spacing:.04em;color:var(--pt);margin-bottom:calc(var(--u)*2.4)}
 .a .k span{color:rgba(255,255,255,.9);margin-left:calc(var(--u)*1.5)}
 .a h3{font-size:calc(var(--u)*10.4);line-height:1.18;font-weight:900;letter-spacing:-.025em;text-wrap:balance}
@@ -78,7 +73,9 @@ h2{font-size:17px}
 .a .ft strong{color:#fff;font-weight:700}
 
 
-.a .clamp3{-webkit-line-clamp:3}.a .clamp4{-webkit-line-clamp:4}
+.a .clamp3{-webkit-line-clamp:3}.a .clamp4{-webkit-line-clamp:4}.a .clamp7{-webkit-line-clamp:7}
+.a.fact p{font-size:calc(var(--u)*5.4);line-height:1.62;margin-top:calc(var(--u)*6);color:rgba(255,255,255,.92)}
+.a.fact .rule{width:calc(var(--u)*12);height:calc(var(--u)*1.2);background:var(--pt);margin-top:calc(var(--u)*6);border-radius:99px}
 .a h3,.a p,.a blockquote{word-break:keep-all;overflow-wrap:anywhere}  /* 한글은 단어(띄어쓰기) 단위로 줄을 바꾼다. 긴 영문 주소만 중간에서 자른다 */
 </style>
 </head>
@@ -87,7 +84,7 @@ h2{font-size:17px}
   <header class="bar">
     <div><h1>{{TITLE}}</h1><p class="sub">{{SUBTITLE}}</p></div>
     <div class="tools">
-      <label for="handle">계정 이름 <input id="handle" type="text" value="@your_handle" autocomplete="off" maxlength="30"></label>
+      <label for="handle">계정 이름 <input id="handle" aria-describedby="status" type="text" value="@your_handle" autocomplete="off" maxlength="30"></label>
       <button id="zip" class="primary" type="button">모든 이미지 저장 (zip)</button>
     </div>
   </header>
@@ -146,6 +143,14 @@ h2{font-size:17px}
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     });
   }
+  // 기본값(@your_handle) 그대로 저장하면 이미지에 가짜 계정이 박히므로 먼저 입력하게 한다
+  function handleReady() {
+    var v = handle.value.trim();
+    if (v && v !== "@your_handle") return true;
+    say("먼저 위의 '계정 이름'에 내 계정을 입력하세요. 입력한 이름은 이 브라우저에 기억됩니다.");
+    handle.focus(); handle.select();
+    return false;
+  }
   function fileName(i) { return RUN + "-card-" + String(i + 1).padStart(2, "0") + ".png"; }
   function save(blob, name) {
     var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
@@ -154,6 +159,7 @@ h2{font-size:17px}
   var cards = Array.prototype.slice.call(document.querySelectorAll(".cell .card"));
   document.querySelectorAll("button[data-card]").forEach(function (b) {
     b.addEventListener("click", function () {
+      if (!handleReady()) return;
       var i = Number(b.getAttribute("data-card")); b.disabled = true; say("이미지를 만드는 중...");
       toPng(cards[i]).then(function (blob) { save(blob, fileName(i)); say(fileName(i) + " 저장"); })
         .catch(function (e) { say(e.message); }).then(function () { b.disabled = false; });
@@ -186,6 +192,7 @@ h2{font-size:17px}
     return new Blob(parts.concat(central, [end.buffer]), { type: "application/zip" });
   }
   $("#zip").addEventListener("click", function () {
+    if (!handleReady()) return;
     var btn = $("#zip"), files = []; btn.disabled = true;
     (function next(i) {
       if (i === cards.length) { save(zip(files), RUN + "-cards.zip"); say(cards.length + "장을 zip으로 저장했습니다."); btn.disabled = false; return; }

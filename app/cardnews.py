@@ -97,7 +97,7 @@ def card_html(spec: dict, state: dict) -> str:
         source = esc(spec["source_title"] or spec["host"] or spec["fallback_source"])[:60]
         src_line = f'<div class="src"><b>SOURCE</b>{source}</div>' if source else ""
         return (f'<article class="card a" data-kind="cover"><div class="bg"></div>'
-                '<div class="win"><i></i><u></u><u></u><u></u></div><div class="scrim"></div><div class="in">'
+                '<div class="scrim"></div><div class="in">'
                 f'{top_html(spec, today)}{src_line}'
                 f'<div class="push"><div class="k">{esc(state["today"])}<span>{esc(state["topic"][:40])}</span></div>'
                 f'{head()}{body}<div class="ft"><span>밀어서 보기</span>{nxt}</div></div></div></article>')
@@ -105,18 +105,18 @@ def card_html(spec: dict, state: dict) -> str:
         return ('<article class="card a" data-kind="closing"><div class="bg"></div><div class="scrim" style="opacity:.6"></div><div class="in">'
                 f'{top_html(spec, today)}<div class="push"><div class="k">YOUR TURN</div>{head()}{body}'
                 '<div class="ft"><span>저장해서 나중에 보기</span><span><strong class="handle">@your_handle</strong> 팔로우</span></div></div></div></article>')
-    quote = ""
+    # 사실 카드: 원문 인용은 이미지에 넣지 않는다(글이 너무 빽빽해짐). 출처·날짜 칩만 남기고, 원문 인용은 브리핑 페이지에 있다.
+    label = "원문 대조 완료" if spec["quote"] else "정리"
+    chip = ""
     if spec["quote"]:
-        label = "원문 일부" if spec["quote_cut"] else "원문 그대로"
-        quote = f'<blockquote class="clamp clamp4">“{esc(spec["quote"])}”</blockquote>'
         chip_date = f' · {esc(spec["date_kind"])} {esc(spec["date"])}' if spec["date"] else ""
         chip = f'<span class="chip"><i></i>{esc(spec["host"])}{chip_date}</span>'
-    else:
-        label, chip = "정리", ""
+    fbody = f'<p class="clamp clamp7">{esc(spec["body"])}</p><div class="rule"></div>' if spec["body"] else ""
     back = "<span>← 이전</span>"
-    return (f'<article class="card a" data-kind="fact"><div class="bg"></div><div class="in">{top_html(spec, today)}'
-            f'<div class="push grow" style="margin-top:calc(var(--u)*5)"><div class="k">FACT {spec["n"] - 1:02d}<span>{label}</span></div>{head(0.85)}{body}{quote}{chip}'
-            f'<div class="ft" style="margin-top:auto">{back}{nxt}</div></div></div></article>')
+    return (f'<article class="card a fact" data-kind="fact"><div class="bg"></div><div class="in">{top_html(spec, today)}'
+            f'<div class="push grow" style="margin-top:calc(var(--u)*9)"><div class="k">FACT {spec["n"] - 1:02d}<span>{label}</span></div>{head(1.0)}{fbody}'
+            f'<div style="margin-top:auto">{chip}</div>'
+            f'<div class="ft">{back}{nxt}</div></div></div></article>')
 
 
 def posts_html(parsed: dict, facts: list[dict]) -> tuple[str, str]:
