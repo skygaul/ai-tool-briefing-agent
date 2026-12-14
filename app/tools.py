@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import os
 import re
 import socket
 import time
@@ -104,6 +105,30 @@ class ToolError(Exception):
 # ---------------------------------------------------------------- 공통 유틸
 def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text or "").strip()
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """임시 파일에 쓴 뒤 교체한다. 화면이 2초마다 읽어도 쓰다 만 파일을 볼 수 없다."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def read_trace(path: Path, since: int = 0, limit: int = 200) -> tuple[list[dict], int]:
+    """trace.jsonl에서 since번째 줄부터 최대 limit개를 읽는다. 아직 줄바꿈으로 끝나지 않은 마지막 줄(쓰는 중)은 건너뛰고 다음에 읽는다."""
+    if not path.is_file():
+        return [], 0
+    text = path.read_text(encoding="utf-8")
+    lines = text.split("\n")
+    lines.pop()  # 마지막 조각: 줄바꿈 뒤의 빈 문자열이거나 쓰는 중인 줄
+    chunk = lines[since:since + limit]
+    events = []
+    for line in chunk:
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return events, since + len(chunk)
 
 
 def quote_in_text(quote: str, text: str) -> bool:
@@ -620,5 +645,5 @@ class Toolbox:
         target = (folder / f"briefing-{run_id}.html").resolve()
         if folder.resolve() not in target.parents:
             return {"error": "지정된 출력 폴더 밖에는 쓸 수 없습니다."}
-        target.write_text(html_text, encoding="utf-8")
+        write_atomic(target, html_text)
         return {"ok": True, "path": str(target), "bytes": target.stat().st_size}

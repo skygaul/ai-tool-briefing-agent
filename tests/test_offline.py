@@ -19,7 +19,7 @@ from app.llm.base import LLM, LLMResponse, ToolCall, Usage
 from app.llm.gemini import GeminiLLM, to_gemini_schema
 from app.pipeline import Abort, Run, new_state, parse_json
 from app.render import draft_issues, parse_draft, render_briefing
-from app.tools import ToolError, Toolbox, check_public_url, extract_page, quote_in_text
+from app.tools import ToolError, Toolbox, check_public_url, extract_page, quote_in_text, read_trace, write_atomic
 
 PAGE_TEXT = ("Notion AI now supports meeting notes that summarize calls automatically. " * 3
              + "The feature launched on 2026-11-20 for all paid plans. " * 3)
@@ -276,6 +276,35 @@ class RenderAndPipelineTests(unittest.TestCase):
         page = render_briefing(state)
         self.assertIn("선택한 각도: 새 기능 소개", page)
         self.assertNotIn("선택한 각도: 선택한 각도", page)
+
+    def test_briefing_page_carries_its_own_csp(self):
+        # 화면이 blob:로 페이지를 열면 서버의 CSP 응답 헤더가 사라지므로 페이지 자체에도 같은 정책이 있어야 한다
+        state = new_state("t", None, "20261214-000000")
+        state["draft"] = GOOD_DRAFT
+        state["facts"] = self.facts
+        page = render_briefing(state)
+        self.assertIn('http-equiv="Content-Security-Policy"', page)
+        self.assertIn("default-src 'none'", page)
+        self.assertNotIn("<script", page)
+
+    def test_write_atomic_replaces_whole_file_without_leftovers(self):
+        target = self.tmp / "state.json"
+        write_atomic(target, '{"a": 1}')
+        write_atomic(target, '{"a": 2}')
+        self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"a": 2})
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["state.json"])  # .tmp가 남지 않는다
+
+    def test_read_trace_skips_line_still_being_written(self):
+        path = self.tmp / "trace.jsonl"
+        self.assertEqual(read_trace(path), ([], 0))  # 파일이 아직 없어도 오류가 아니다
+        path.write_text('{"n": 1}\n{"n": 2}\n{"n": 3', encoding="utf-8")  # 세 번째 줄은 쓰는 중
+        events, nxt = read_trace(path)
+        self.assertEqual([e["n"] for e in events], [1, 2])
+        self.assertEqual(nxt, 2)  # 다음 호출은 쓰는 중이던 줄부터 다시 읽는다
+        path.write_text('{"n": 1}\n{"n": 2}\n{"n": 3}\n', encoding="utf-8")
+        events, nxt = read_trace(path, since=nxt)
+        self.assertEqual([e["n"] for e in events], [3])
+        self.assertEqual(nxt, 3)
 
     def test_missing_date_routing_follows_dated_fact_count(self):
         undated_two = [dict(f) for f in self.facts]

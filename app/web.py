@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from .config import ROOT, Settings, get_settings
 from .llm import LLMError, get_llm
 from .pipeline import STAGES, Abort, Run
+from .tools import read_trace, write_atomic
 
 RUN_ID = re.compile(r"^\d{8}-\d{6}$")
 APPROVAL_TIMEOUT = 30 * 60  # 사람이 이 시간 안에 응답하지 않으면 실행을 중단 상태로 남긴다
@@ -192,11 +193,8 @@ def get_run(run_id: str):
 
 @app.get("/api/runs/{run_id}/trace", dependencies=[Depends(check_access)])
 def get_trace(run_id: str, since: int = 0):
-    path = run_dir(run_id) / "trace.jsonl"
-    if not path.is_file():
-        return {"events": [], "next": 0}
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return {"events": [json.loads(l) for l in lines[since:since + 200]], "next": min(len(lines), since + 200)}
+    events, next_index = read_trace(run_dir(run_id) / "trace.jsonl", max(since, 0))
+    return {"events": events, "next": next_index}
 
 
 @app.post("/api/runs/{run_id}/approve", dependencies=[Depends(check_access)])
@@ -223,7 +221,7 @@ def resume(run_id: str):
     if len(_active) >= MAX_CONCURRENT:
         raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다.")
     state["aborted"] = None
-    (run_dir(run_id) / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_atomic(run_dir(run_id) / "state.json", json.dumps(state, ensure_ascii=False, indent=2))
     run = WebRun.load(settings, get_llm_once(), run_id)
     launch(run)
     return {"ok": True}

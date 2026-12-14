@@ -19,7 +19,7 @@ from .agents import planner_prompt, system_prompt
 from .config import Settings
 from .llm import LLM, LLMError, assistant_msg, tool_msg, user_msg
 from .render import draft_issues, parse_draft, render_briefing
-from .tools import Toolbox
+from .tools import Toolbox, write_atomic
 
 STAGES = ["created", "planned", "plan_approved", "researched", "drafted", "checked", "final_approved", "published"]
 MAX_RESEARCH_TURNS = 14
@@ -99,10 +99,10 @@ class Run:
     # ------------------------------------------------------------ 저장·로그
     def save(self) -> None:
         self.state["metrics"]["search_credits"] = max(self.state["metrics"]["search_credits"], self.toolbox.credits)
-        (self.run_dir / "state.json").write_text(json.dumps(self.state, ensure_ascii=False, indent=2), encoding="utf-8")
-        (self.run_dir / "facts.json").write_text(json.dumps(self.state["facts"], ensure_ascii=False, indent=2), encoding="utf-8")
+        write_atomic(self.run_dir / "state.json", json.dumps(self.state, ensure_ascii=False, indent=2))
+        write_atomic(self.run_dir / "facts.json", json.dumps(self.state["facts"], ensure_ascii=False, indent=2))
         if self.state["draft"]:
-            (self.run_dir / "draft.md").write_text(self.state["draft"], encoding="utf-8")
+            write_atomic(self.run_dir / "draft.md", self.state["draft"])
 
     def say(self, message: str = "") -> None:
         if not self.quiet:
