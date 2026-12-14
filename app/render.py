@@ -34,7 +34,9 @@ def parse_draft(md: str) -> dict:
         heading = re.match(r"^#\s+(?!#)(.+)$", line)
         if heading:
             title = heading.group(1)
-            current = next((k for k, needle in SECTION_KEYS.items() if needle in title), None)
+            # "선택한 각도와 이유"는 "각도"도 포함하므로 더 긴(구체적인) 키워드부터 비교한다.
+            by_specificity = sorted(SECTION_KEYS.items(), key=lambda kv: len(kv[1]), reverse=True)
+            current = next((k for k, needle in by_specificity if needle in title), None)
             continue
         if current:
             buffers[current].append(line)

@@ -261,6 +261,16 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.facts[0]["published"] = None
         self.assertTrue(any(i["type"] == "missing_date" for i in draft_issues(GOOD_DRAFT, self.facts)))
 
+    def test_selected_angle_section_is_not_swallowed_by_angles(self):
+        # "선택한 각도와 이유" 제목이 "각도 3가지" 섹션으로 잘못 분류되어 요약이 '미정'이 되던 버그의 회귀 테스트
+        parsed = parse_draft(GOOD_DRAFT)
+        self.assertIn("근거가 가장 많음", parsed["selection"])
+        self.assertNotIn("근거가 가장 많음", parsed["angles"])
+        state = new_state("t", None, "20261214-000000")
+        state["draft"] = GOOD_DRAFT
+        state["facts"] = self.facts
+        self.assertNotIn("미정", render_briefing(state))
+
     def test_missing_date_routing_follows_dated_fact_count(self):
         undated_two = [dict(f) for f in self.facts]
         undated_two[0]["published"] = None
