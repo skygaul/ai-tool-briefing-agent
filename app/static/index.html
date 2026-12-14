@@ -182,18 +182,6 @@ function render(run) {
     metric("검색 크레딧", m.search_credits)),
     el("div", { class: "note" }, "활성 시간에는 사람이 승인을 기다린 시간이 들어가지 않습니다.")));
 
-  if (run.formats && run.formats.length) {
-    const LABEL = { pending: "대기 중", ready: "작성됨", missing: "만들어지지 않음" };
-    run.formats.forEach((f) => {
-      const waiting = f.state === "pending";
-      const note = waiting ? (run.status === "stopped" ? "초안 단계 전에 중단되었습니다." : "초안 단계에서 카드뉴스와 함께 작성됩니다.") : f.summary;
-      const box = f.text ? el("pre", { class: "draft", style: "max-height:360px;overflow:auto" }, f.text) : "";
-      const copy = f.text ? el("button", { onclick: async (ev) => { try { await navigator.clipboard.writeText(f.text); ev.target.textContent = "복사됨"; } catch (e) { alert("복사하지 못했습니다. 글을 직접 선택해 복사하세요."); } } }, "복사") : "";
-      d.append(el("div", { class: "card" }, el("h2", {}, f.label, el("span", { class: "badge " + (f.state === "ready" ? "done" : f.state === "missing" ? "stopped" : "running") }, LABEL[f.state])),
-        el("div", { class: "note" }, note), box, el("div", { class: "row" }, copy)));
-    });
-  }
-
   if (run.waiting === "plan") d.append(approvalCard(run, "승인 1 · 조사 계획 확인", el("div", {},
     el("div", {}, "검색어: " + run.plan.queries.join(" / ")),
     el("div", {}, "우선 도메인: " + (run.plan.preferred_domains.join(", ") || "(없음)")),
@@ -239,8 +227,8 @@ function openButtons(run) {
     make("브리핑 페이지 열기", run.has_output, "브리핑 페이지는 게시된 뒤에 열 수 있습니다.", openResult),
     make("카드뉴스 이미지·글 열기", run.has_cardnews, "카드뉴스 페이지는 게시된 뒤에 열 수 있습니다.", openCardnews),
   ];
-  (run.formats || []).forEach((f) => buttons.push(make(f.label + " 열기", f.state === "ready",
-    f.state === "missing" ? "초안에 이 형식이 없어 열 수 없습니다." : "초안 단계가 끝나면 열 수 있습니다.", () => openPage(`/format/${f.key}/`))));
+  (run.formats || []).forEach((f) => buttons.push(make(f.label + " 열기", f.state === "ready" && run.has_output,
+    f.state === "missing" ? "초안에 이 형식이 없어 열 수 없습니다." : "게시된 뒤에 열 수 있습니다.", () => openPage(`/format/${f.key}/`))));
   return el("div", { class: "row" }, buttons);
 }
 async function openPage(path) {
