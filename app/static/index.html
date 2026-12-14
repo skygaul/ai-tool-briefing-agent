@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI·생산성 툴 브리핑 에이전트</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c1f24; --mute:#6b7280; --line:#e3e6ea; --brand:#2f5bea; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.6 system-ui,"Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .sub { color:var(--mute); font-size:13px; }
+  main { max-width:1100px; margin:0 auto; padding:20px; display:grid; grid-template-columns:280px 1fr; gap:20px; }
+  @media (max-width:820px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  input, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  textarea { min-height:70px; resize:vertical; }
+  button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button.danger { color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  label { font-size:13px; color:var(--mute); display:block; margin-top:8px; }
+  .runs div { padding:8px 6px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
+  .runs div:hover, .runs div.sel { background:#eef2ff; }
+  .badge { font-size:11px; padding:1px 7px; border-radius:10px; background:#eef0f3; color:var(--mute); margin-left:6px; }
+  .badge.running { background:#dbeafe; color:#1d4ed8; } .badge.waiting { background:#fef3c7; color:var(--warn); }
+  .badge.done { background:#dcfce7; color:var(--ok); } .badge.stopped { background:#fee2e2; color:var(--bad); }
+  .steps { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:8px; }
+  .step { font-size:12px; padding:3px 9px; border-radius:12px; background:#eef0f3; color:var(--mute); }
+  .step.done { background:#dcfce7; color:var(--ok); } .step.cur { background:var(--brand); color:#fff; }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+  .metric { background:var(--bg); border-radius:8px; padding:8px 10px; } .metric b { display:block; font-size:17px; } .metric span { font-size:12px; color:var(--mute); }
+  .approval { border:2px solid #f59e0b; background:#fffbeb; }
+  .fact { border-left:3px solid var(--line); padding:4px 10px; margin:8px 0; font-size:13px; }
+  .fact .q { color:var(--mute); font-style:italic; } .fact.bad { border-color:var(--bad); }
+  pre.draft { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:8px; font:13px/1.6 inherit; max-height:420px; overflow:auto; }
+  .log { max-height:340px; overflow:auto; font:12px/1.5 ui-monospace,Consolas,monospace; background:#111827; color:#d1d5db; padding:10px; border-radius:8px; }
+  .log .t { color:#6b7280; } .log .llm { color:#93c5fd; } .log .tool { color:#86efac; } .log .ap { color:#fcd34d; } .log .err { color:#fca5a5; }
+  .note { color:var(--mute); font-size:12px; }
+  #err { color:var(--bad); font-size:13px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI·생산성 툴 브리핑 에이전트</h1>
+  <span class="sub" id="cfg"></span>
+  <span style="flex:1"></span>
+  <span id="codeBox" hidden><input id="code" type="password" placeholder="접속 코드" style="width:150px"></span>
+</header>
+<main>
+  <aside>
+    <div class="card">
+      <h2>새 브리핑</h2>
+      <label>주제 (AI·생산성 툴)</label>
+      <input id="topic" maxlength="120" placeholder="예: Notion AI 최근 업데이트">
+      <label>공식 URL (선택)</label>
+      <input id="url" maxlength="300" placeholder="https://www.notion.com">
+      <div class="row"><button class="primary" id="start">시작</button></div>
+      <div id="err"></div>
+    </div>
+    <div class="card"><h2>지난 실행</h2><div class="runs" id="runs"></div></div>
+  </aside>
+  <section id="detail"><div class="card note">왼쪽에서 주제를 입력해 시작하거나 지난 실행을 선택하세요. 실행은 두 번의 사람 승인(조사 계획, 최종본) 후에만 페이지를 게시합니다.</div></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let current = null, traceNext = 0, traceItems = [], timer = null, lastSig = "", draftText = "";
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (k === "class") e.className = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v); }
+  for (const kid of kids.flat()) e.append(kid instanceof Node ? kid : document.createTextNode(String(kid ?? "")));
+  return e;
+}
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json", "X-Access-Code": $("code").value || sessionStorage.getItem("code") || "" };
+  const res = await fetch(path, { ...opts, headers });
+  if (!res.ok) { let m = res.statusText; try { m = (await res.json()).detail || m; } catch {} throw new Error(typeof m === "string" ? m : JSON.stringify(m)); }
+  return res;
+}
+$("code").addEventListener("change", () => { sessionStorage.setItem("code", $("code").value); loadRuns(); });
+
+const STATUS = { running: "실행 중", waiting: "승인 대기", done: "완료", stopped: "중단됨" };
+const STAGE_LABEL = { created: "시작", planned: "계획", plan_approved: "승인1", researched: "조사", drafted: "초안", checked: "검수", final_approved: "승인2", published: "게시" };
+
+async function loadConfig() {
+  const c = await (await fetch("/api/config")).json();
+  $("cfg").textContent = `모델 ${c.model} · 검색·열람 ${c.limits.tool_calls}회 · 재작업 ${c.limits.rework}회 · ${c.limits.seconds}초 · 토큰 ${c.limits.tokens.toLocaleString()}`;
+  if (c.needs_code) { $("codeBox").hidden = false; $("code").value = sessionStorage.getItem("code") || ""; }
+}
+async function loadRuns() {
+  try {
+    const list = await (await api("/api/runs")).json();
+    const box = $("runs"); box.replaceChildren();
+    if (!list.length) box.append(el("div", { class: "note" }, "아직 없습니다."));
+    for (const r of list) {
+      box.append(el("div", { class: r.run_id === current ? "sel" : "", onclick: () => select(r.run_id) },
+        r.topic, el("span", { class: "badge " + r.status }, STATUS[r.status])));
+    }
+  } catch (e) { $("err").textContent = e.message; }
+}
+$("start").onclick = async () => {
+  $("err").textContent = "";
+  try {
+    const res = await api("/api/runs", { method: "POST", body: JSON.stringify({ topic: $("topic").value, url: $("url").value || null }) });
+    select((await res.json()).run_id); loadRuns();
+  } catch (e) { $("err").textContent = e.message; }
+};
+function select(id) { current = id; traceNext = 0; traceItems = []; lastSig = ""; draftText = ""; if (timer) clearInterval(timer); refresh(); timer = setInterval(refresh, 2000); loadRuns(); }
+
+async function refresh() {
+  if (!current) return;
+  try {
+    const run = await (await api("/api/runs/" + current)).json();
+    const tr = await (await api(`/api/runs/${current}/trace?since=${traceNext}`)).json();
+    traceNext = tr.next; traceItems.push(...tr.events);
+    const sig = JSON.stringify(run) + "|" + traceItems.length;
+    if (sig !== lastSig) { lastSig = sig; render(run); }
+    if (["done", "stopped"].includes(run.status) && !tr.events.length) { clearInterval(timer); timer = null; loadRuns(); }
+  } catch (e) { $("detail").replaceChildren(el("div", { class: "card" }, e.message)); }
+}
+function fmtEvent(ev) {
+  const t = ev.ts.slice(11);
+  if (ev.event === "llm_call") return el("div", { class: "llm" }, el("span", { class: "t" }, t + " "), `LLM ${ev.role} · ${ev.seconds}초 · 토큰 ${ev.usage.total}` + (ev.retries ? ` · 재시도 ${ev.retries}` : "") + (ev.fallback ? " · 대체모델" : "") + (ev.tool_calls.length ? " → " + ev.tool_calls.join(", ") : ""));
+  if (ev.event === "tool_call") return el("div", { class: String(ev.result).startsWith("오류") ? "err" : "tool" }, el("span", { class: "t" }, t + " "), `도구 ${ev.tool} ${JSON.stringify(ev.args || {}).slice(0, 80)} → ${typeof ev.result === "string" ? ev.result : JSON.stringify(ev.result).slice(0, 80)} (${ev.seconds ?? "-"}초)`);
+  if (ev.event === "verdict") return el("div", { class: ev.verdict === "pass" ? "tool" : "err" }, el("span", { class: "t" }, t + " "), `검수 ${ev.round}회차: ${ev.verdict} (지적 ${ev.issues}건)`);
+  if (ev.event === "approval") return el("div", { class: "ap" }, el("span", { class: "t" }, t + " "), `승인(${ev.which}) · ${ev.mode}` + (ev.note ? ` · ${ev.note}` : ""));
+  if (ev.event === "waiting_approval") return el("div", { class: "ap" }, el("span", { class: "t" }, t + " "), `사람 승인 대기: ${ev.which}`);
+  return el("div", {}, el("span", { class: "t" }, t + " "), ev.event);
+}
+function metric(label, value) { return el("div", { class: "metric" }, el("b", {}, value), el("span", {}, label)); }
+
+function render(run) {
+  const m = run.metrics, tk = m.tokens;
+  const idx = run.stages.indexOf(run.stage);
+  const d = $("detail"); d.replaceChildren();
+
+  d.append(el("div", { class: "card" },
+    el("h2", {}, run.topic, el("span", { class: "badge " + run.status }, STATUS[run.status])),
+    el("div", { class: "steps" }, run.stages.slice(1).map((s) => el("span", { class: "step " + (run.stages.indexOf(s) <= idx ? "done" : (run.stages.indexOf(s) === idx + 1 && run.status !== "stopped" ? "cur" : "")) }, STAGE_LABEL[s]))),
+    run.aborted ? el("div", { class: "err", style: "color:var(--bad)" }, run.aborted) : "",
+    run.status === "stopped" && run.stage !== "published" ? el("div", { class: "row" }, el("button", { onclick: async () => { try { await api(`/api/runs/${run.run_id}/resume`, { method: "POST" }); traceNext = traceNext; if (!timer) timer = setInterval(refresh, 2000); refresh(); } catch (e) { alert(e.message); } } }, "이어서 실행")) : "",
+    run.has_output ? el("div", { class: "row" }, el("button", { class: "primary", onclick: openResult }, "브리핑 페이지 열기")) : ""));
+
+  d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
+    metric("활성 시간(초)", m.active_seconds.toFixed(1)),
+    metric("토큰 입력/출력/사고", `${tk.input.toLocaleString()} / ${tk.output.toLocaleString()} / ${tk.thinking.toLocaleString()}`),
+    metric("비용(USD)", "$" + m.cost_usd.toFixed(4)),
+    metric("LLM 호출(재시도)", `${m.llm_calls} (${m.llm_retries})`),
+    metric("검색·열람·기록", `${m.tool_calls.web_search || 0} · ${m.tool_calls.fetch_page || 0} · ${m.tool_calls.record_fact || 0}`),
+    metric("도구 오류", m.tool_errors),
+    metric("재작업", run.rework_count),
+    metric("검색 크레딧", m.search_credits)),
+    el("div", { class: "note" }, "활성 시간에는 사람이 승인을 기다린 시간이 들어가지 않습니다.")));
+
+  if (run.waiting === "plan") d.append(approvalCard(run, "승인 1 · 조사 계획 확인", el("div", {},
+    el("div", {}, "검색어: " + run.plan.queries.join(" / ")),
+    el("div", {}, "우선 도메인: " + (run.plan.preferred_domains.join(", ") || "(없음)")),
+    el("div", { class: "note" }, "수정 지시를 적으면 조사에 반영됩니다. 예: 가격 변경은 제외해 줘"))));
+  if (run.waiting === "final") {
+    const last = run.verdicts[run.verdicts.length - 1];
+    d.append(approvalCard(run, "승인 2 · 최종본 확인 (승인하면 페이지가 게시됩니다)", el("div", {},
+      el("div", {}, `사실 ${run.facts.length}개 · 제외된 시도 ${run.rejected_facts.length}건 · 재작업 ${run.rework_count}회 · 검수 ${last ? (last.verdict === "pass" ? "통과" : "반려 지적 " + last.issues.length + "건 남음") : "-"}`),
+      last && last.issues.length ? el("ul", {}, last.issues.map((i) => el("li", {}, `[${i.type}] ${i.where}: ${i.detail}`))) : "",
+      el("pre", { class: "draft" }, run.draft))));
+  }
+
+  if (run.facts.length) d.append(el("div", { class: "card" }, el("h2", {}, `검증된 사실 ${run.facts.length}개 (원문 인용 일치 확인)`),
+    run.facts.map((f) => el("div", { class: "fact" }, el("b", {}, f.id + " "), f.claim,
+      el("div", { class: "q" }, "“" + f.quote + "”"),
+      el("div", { class: "note" }, `${f.source_title || ""} · ${f.published ? (f.date_kind === "modified" ? "수정일 " : "발행일 ") + f.published : "발행일 미확인"} · `, el("a", { href: f.source_url, target: "_blank", rel: "noopener noreferrer" }, "원문"))))));
+  if (run.rejected_facts.length) d.append(el("div", { class: "card" }, el("h2", {}, `검증 실패로 제외된 시도 ${run.rejected_facts.length}건`),
+    run.rejected_facts.map((r) => el("div", { class: "fact bad" }, r.claim.slice(0, 100), el("div", { class: "note" }, r.reason)))));
+
+  const log = el("div", { class: "log" }, traceItems.map(fmtEvent));
+  d.append(el("div", { class: "card" }, el("h2", {}, "실행 로그 (trace)"), log));
+  log.scrollTop = log.scrollHeight;
+}
+function approvalCard(run, title, body) {
+  const text = el("textarea", { placeholder: "수정 지시(선택)", oninput: () => { draftText = text.value; } });
+  text.value = draftText;
+  const send = async (action) => { try { await api(`/api/runs/${run.run_id}/approve`, { method: "POST", body: JSON.stringify({ action, text: text.value }) }); draftText = ""; lastSig = ""; refresh(); } catch (e) { alert(e.message); } };
+  return el("div", { class: "card approval" }, el("h2", {}, title), body, text,
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => send("approve") }, "승인"),
+      el("button", { onclick: () => send("edit") }, "수정 요청"),
+      el("button", { class: "danger", onclick: () => confirm("이 실행을 중단할까요?") && send("quit") }, "중단")));
+}
+async function openResult() {
+  try {
+    const res = await api("/briefing/" + current);
+    const url = URL.createObjectURL(new Blob([await res.text()], { type: "text/html" }));
+    window.open(url, "_blank");
+  } catch (e) { alert(e.message); }
+}
+loadConfig().then(loadRuns);
+</script>
+</body>
+</html>

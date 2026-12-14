@@ -1,0 +1,242 @@
+"""웹 서비스: FastAPI. 실행은 백그라운드 스레드에서 돌고, 화면은 폴링으로 상태·로그를 읽는다.
+
+- 승인 1·2는 WebRun.ask()가 브라우저의 응답이 올 때까지 기다리는 방식이다(대기 시간은 활성 시간에 넣지 않는다).
+- 접속 코드(ACCESS_CODE)가 설정돼 있으면 모든 API에 X-Access-Code 헤더가 필요하다. 하루 실행 횟수는 DAILY_RUN_LIMIT로 제한한다.
+- 서버를 재시작하면 대기 중이던 실행의 스레드는 사라지지만 state.json이 남아 있어 /resume으로 이어 갈 수 있다.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import re
+import threading
+from datetime import date
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from .config import ROOT, Settings, get_settings
+from .llm import LLMError, get_llm
+from .pipeline import STAGES, Abort, Run
+
+RUN_ID = re.compile(r"^\d{8}-\d{6}$")
+APPROVAL_TIMEOUT = 30 * 60  # 사람이 이 시간 안에 응답하지 않으면 실행을 중단 상태로 남긴다
+MAX_CONCURRENT = 2
+
+settings: Settings = get_settings()
+app = FastAPI(title="AI·생산성 툴 브리핑 에이전트")
+_llm = None
+_active: dict[str, "WebRun"] = {}
+_lock = threading.Lock()
+
+
+class WebRun(Run):
+    """승인 단계에서 CLI 입력 대신 웹 응답을 기다리는 실행."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, quiet=True, **kwargs)
+        self.waiting: dict | None = None
+        self._event = threading.Event()
+        self._reply = ""
+
+    def ask(self, prompt: str) -> str:
+        kind = "plan" if self.phase == "approve_plan" else "final"
+        self.waiting = {"kind": kind, "since": date.today().isoformat()}
+        self.log("waiting_approval", which=kind)
+        self._event.clear()
+        got = self._event.wait(APPROVAL_TIMEOUT)
+        self.waiting = None
+        if not got:
+            raise Abort("승인 대기 시간(30분)이 지나 중단했습니다. 이어서 하려면 다시 시작하세요.")
+        return self._reply
+
+    def answer(self, reply: str) -> bool:
+        if self.waiting is None:
+            return False
+        self._reply = reply
+        self._event.set()
+        return True
+
+
+def get_llm_once():
+    global _llm
+    if _llm is None:
+        _llm = get_llm(settings)
+    return _llm
+
+
+def check_access(x_access_code: str = Header(default="")) -> None:
+    code = os.environ.get("ACCESS_CODE", "")
+    if code and not hmac.compare_digest(x_access_code.encode(), code.encode()):
+        raise HTTPException(401, "접속 코드가 필요합니다.")
+
+
+def run_dir(run_id: str) -> Path:
+    if not RUN_ID.match(run_id):
+        raise HTTPException(400, "잘못된 실행 ID입니다.")
+    return settings.data_dir / "runs" / run_id
+
+
+def read_state(run_id: str) -> dict:
+    path = run_dir(run_id) / "state.json"
+    if not path.is_file():
+        raise HTTPException(404, "실행 기록이 없습니다.")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def runs_today() -> int:
+    runs = settings.data_dir / "runs"
+    if not runs.is_dir():
+        return 0
+    prefix = date.today().strftime("%Y%m%d")
+    return sum(1 for p in runs.iterdir() if p.name.startswith(prefix))
+
+
+def launch(run: WebRun) -> None:
+    def target():
+        try:
+            run.execute()
+        except Exception as error:  # 예기치 못한 오류도 화면에 남긴다
+            run.state["aborted"] = f"내부 오류: {type(error).__name__}: {error}"
+            run.save()
+        finally:
+            with _lock:
+                _active.pop(run.state["run_id"], None)
+
+    with _lock:
+        _active[run.state["run_id"]] = run
+    threading.Thread(target=target, daemon=True).start()
+
+
+def status_of(state: dict, run_id: str) -> str:
+    active = _active.get(run_id)
+    if active:
+        return "waiting" if active.waiting else "running"
+    if state["stage"] == "published":
+        return "done"
+    return "stopped"
+
+
+class NewRun(BaseModel):
+    topic: str = Field(min_length=2, max_length=120)
+    url: str | None = Field(default=None, max_length=300)
+
+
+class Approval(BaseModel):
+    action: str = Field(pattern="^(approve|edit|quit)$")
+    text: str = Field(default="", max_length=500)
+
+
+@app.get("/api/config")
+def config():
+    """접속 코드 필요 여부만 알려 준다(인증 불필요)."""
+    return {"needs_code": bool(os.environ.get("ACCESS_CODE")), "model": settings.model_researcher,
+            "limits": {"tool_calls": settings.max_tool_calls, "rework": settings.max_rework,
+                       "seconds": settings.run_seconds, "tokens": settings.max_tokens}}
+
+
+@app.post("/api/runs", dependencies=[Depends(check_access)])
+def create_run(body: NewRun):
+    topic = " ".join(body.topic.split())
+    url = (body.url or "").strip() or None
+    if url and not re.match(r"^https?://", url):
+        raise HTTPException(400, "URL은 http:// 또는 https://로 시작해야 합니다.")
+    limit = int(os.environ.get("DAILY_RUN_LIMIT", "10") or 10)
+    if runs_today() >= limit:
+        raise HTTPException(429, f"오늘 실행 한도({limit}회)에 도달했습니다.")
+    if len(_active) >= MAX_CONCURRENT:
+        raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다. 잠시 후 다시 시도하세요.")
+    try:
+        run = WebRun.create(settings, get_llm_once(), topic, url)
+    except LLMError as error:
+        raise HTTPException(500, f"LLM 설정 오류: {error}")
+    launch(run)
+    return {"run_id": run.state["run_id"]}
+
+
+@app.get("/api/runs", dependencies=[Depends(check_access)])
+def list_runs():
+    runs = settings.data_dir / "runs"
+    out = []
+    if runs.is_dir():
+        for path in sorted(runs.iterdir(), reverse=True)[:30]:
+            sf = path / "state.json"
+            if sf.is_file() and RUN_ID.match(path.name):
+                s = json.loads(sf.read_text(encoding="utf-8"))
+                out.append({"run_id": s["run_id"], "topic": s["topic"], "stage": s["stage"], "status": status_of(s, s["run_id"]),
+                            "facts": len(s["facts"]), "aborted": s.get("aborted")})
+    return out
+
+
+@app.get("/api/runs/{run_id}", dependencies=[Depends(check_access)])
+def get_run(run_id: str):
+    state = read_state(run_id)
+    active = _active.get(run_id)
+    return {
+        "run_id": run_id, "topic": state["topic"], "url": state["url"], "stage": state["stage"],
+        "stages": STAGES, "status": status_of(state, run_id), "waiting": active.waiting["kind"] if active and active.waiting else None,
+        "aborted": state["aborted"], "plan": state["plan"], "facts": state["facts"], "rejected_facts": state["rejected_facts"],
+        "draft": state["draft"], "verdicts": state["verdicts"], "rework_count": state["rework_count"],
+        "approvals": state["approvals"], "metrics": state["metrics"], "has_output": bool(state["output_path"]),
+    }
+
+
+@app.get("/api/runs/{run_id}/trace", dependencies=[Depends(check_access)])
+def get_trace(run_id: str, since: int = 0):
+    path = run_dir(run_id) / "trace.jsonl"
+    if not path.is_file():
+        return {"events": [], "next": 0}
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {"events": [json.loads(l) for l in lines[since:since + 200]], "next": min(len(lines), since + 200)}
+
+
+@app.post("/api/runs/{run_id}/approve", dependencies=[Depends(check_access)])
+def approve(run_id: str, body: Approval):
+    run = _active.get(run_id)
+    if not run or not run.waiting:
+        raise HTTPException(409, "지금은 승인을 기다리는 상태가 아닙니다.")
+    if body.action == "edit" and not body.text.strip():
+        raise HTTPException(400, "수정 내용을 입력하세요.")
+    reply = {"approve": "", "quit": "q", "edit": body.text.strip()}[body.action]
+    if reply.lower() == "q" and body.action == "edit":
+        reply = "q "  # 수정 지시 'q'가 중단으로 오해되지 않게 한다
+    run.answer(reply)
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/resume", dependencies=[Depends(check_access)])
+def resume(run_id: str):
+    state = read_state(run_id)
+    if run_id in _active:
+        raise HTTPException(409, "이미 실행 중입니다.")
+    if state["stage"] == "published":
+        raise HTTPException(409, "이미 완료된 실행입니다.")
+    if len(_active) >= MAX_CONCURRENT:
+        raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다.")
+    state["aborted"] = None
+    (run_dir(run_id) / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    run = WebRun.load(settings, get_llm_once(), run_id)
+    launch(run)
+    return {"ok": True}
+
+
+@app.get("/briefing/{run_id}", dependencies=[Depends(check_access)])
+def briefing(run_id: str):
+    path = (settings.output_dir / f"briefing-{run_id}.html")
+    if not RUN_ID.match(run_id) or not path.is_file():
+        raise HTTPException(404, "결과 파일이 없습니다.")
+    return HTMLResponse(path.read_text(encoding="utf-8"),
+                        headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"})
+
+
+@app.get("/")
+def index():
+    return FileResponse(ROOT / "app" / "static" / "index.html", headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(Abort)
+def abort_handler(_, error):
+    return JSONResponse({"detail": str(error)}, status_code=400)
