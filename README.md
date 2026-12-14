@@ -97,7 +97,7 @@ LMS 「AI 에이전트 3기」 메인 퀘스트 5 제출물입니다.
 | --- | --- | --- |
 | 계획 | 리서처 | LLM 1회 호출, JSON 계획(검색어·우선 도메인) |
 | 조사 | 리서처 | **도구 호출 루프**: `web_search` → `fetch_page` → `record_fact` (검색·열람 최대 8회) |
-| 초안 | 콘텐츠 작가 | 각도 3가지 + 카드뉴스 5~9장, 문장마다 근거 사실 ID `[f1]` |
+| 초안 | 콘텐츠 작가 | 각도 3가지 + 카드뉴스 5~9장 + 플랫폼 글 4종(Instagram·Facebook·Threads·X), 문장마다 근거 사실 ID `[f1]` |
 | 검수 | 코드 + 팩트체커 | 코드가 구조·근거 ID·날짜를 먼저 확인하고, LLM이 문장을 사실과 대조. 반려 시 작가에게 되돌림(최대 2회) |
 | 조립 | 웹 편집자 | **LLM 없이** 템플릿 코드가 HTML을 생성(내용을 새로 쓰지 않음) |
 
@@ -171,7 +171,7 @@ python -m app.cli list
 
 http://localhost:8000 에서 주제를 입력하고, 두 번의 승인 카드에서 승인·수정 요청·중단을 선택합니다.
 
-시험(네트워크·키 불필요, 가짜 LLM 사용, 28개):
+시험(네트워크·키 불필요, 가짜 LLM 사용, 40개):
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -221,7 +221,7 @@ app/
   cli.py        CLI
   evaluate.py   평가 실행·보고서 생성
 .claude/        하네스: agents/, skills/
-tests/          오프라인 시험 28개
+tests/          오프라인 시험 40개
 eval/           평가 시나리오·원자료·보고서
 docs/           하네스 기록, 배포 확인, 제출 문구
 captures/       제출용 화면 캡처

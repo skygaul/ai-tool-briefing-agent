@@ -188,6 +188,7 @@ def get_run(run_id: str):
         "aborted": state["aborted"], "plan": state["plan"], "facts": state["facts"], "rejected_facts": state["rejected_facts"],
         "draft": state["draft"], "verdicts": state["verdicts"], "rework_count": state["rework_count"],
         "approvals": state["approvals"], "metrics": state["metrics"], "has_output": bool(state["output_path"]),
+        "has_cardnews": bool(state.get("cardnews_path")),
     }
 
 
@@ -234,6 +235,16 @@ def briefing(run_id: str):
         raise HTTPException(404, "결과 파일이 없습니다.")
     return HTMLResponse(path.read_text(encoding="utf-8"),
                         headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"})
+
+
+@app.get("/cardnews/{run_id}", dependencies=[Depends(check_access)])
+def cardnews(run_id: str):
+    path = (settings.output_dir / f"cardnews-{run_id}.html")
+    if not RUN_ID.match(run_id) or not path.is_file():
+        raise HTTPException(404, "카드뉴스 페이지가 없습니다.")
+    # 이미지 저장·복사에 인라인 스크립트가 필요하다. 외부 연결은 모두 막는다.
+    return HTMLResponse(path.read_text(encoding="utf-8"),
+                        headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"})
 
 
 @app.get("/")

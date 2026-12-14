@@ -19,7 +19,8 @@ from app.config import Settings
 from app.llm.base import LLM, LLMResponse, ToolCall, Usage
 from app.llm.gemini import GeminiLLM, to_gemini_schema
 from app.pipeline import Abort, Run, new_state, parse_json
-from app.render import draft_issues, parse_draft, render_briefing
+from app.cardnews import card_specs, render_cardnews
+from app.render import draft_issues, final_posts, parse_draft, parse_posts, render_briefing, x_weight
 from app.tools import ToolError, Toolbox, check_public_url, extract_page, quote_in_text, read_trace, write_atomic
 
 PAGE_TEXT = ("Notion AI now supports meeting notes that summarize calls automatically. " * 3
@@ -218,7 +219,19 @@ GOOD_DRAFT = """# 각도 3가지
 새 기능 소개 — 근거가 가장 많음 [f1]
 
 # 카드뉴스 초안
-""" + "\n".join(f"## 카드 {i}\n제목: 카드 제목 {i}\n본문: 내용 {i} [f{(i % 3) + 1}]" for i in range(1, 7)) + """
+""" + "\n".join(f"## 카드 {i}\n제목: 카드 제목 {i}\n강조: 제목\n본문: 내용 {i} [f{(i % 3) + 1}]" for i in range(1, 7)) + """
+
+# 플랫폼 글
+## Instagram
+캡션: 새 기능이 나왔어요. [f1]
+어떻게 쓰시겠어요?
+해시태그: #AI #노션 #생산성 #업데이트
+## Facebook
+본문: 새 기능이 모든 유료 요금제에 열렸어요. [f1][f2] 여러분은 어떻게 쓰시겠어요?
+## Threads
+본문: 새 기능이 나왔어요. [f1] 어디에 써 보실래요?
+## X
+본문: 새 기능이 모든 유료 요금제에 열렸어요 [f1] #AI
 
 # 쓰지 못한 내용
 - 가격 비교: 근거 부족
@@ -278,6 +291,75 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.assertTrue(any(i["type"] == "no_basis" for i in draft_issues(bad, self.facts)))
         self.facts[0]["published"] = None
         self.assertTrue(any(i["type"] == "missing_date" for i in draft_issues(GOOD_DRAFT, self.facts)))
+
+    def test_platform_posts_parse_and_final_text(self):
+        parsed = parse_draft(GOOD_DRAFT)
+        self.assertEqual(sorted(parsed["post_map"]), ["facebook", "instagram", "threads", "x"])
+        self.assertEqual(parsed["post_map"]["instagram"]["hashtags"], ["#AI", "#노션", "#생산성", "#업데이트"])
+        self.assertEqual(parsed["card_list"][0]["highlight"], "제목")
+        finals = final_posts(parsed, self.facts)
+        self.assertNotIn("[f1]", finals["instagram"]["text"])  # 근거 ID는 복사용 글에서 빠진다
+        self.assertTrue(finals["instagram"]["text"].endswith("#AI #노션 #생산성 #업데이트"))
+        for key in ("facebook", "threads", "x"):
+            self.assertIn("https://notion.com/r", finals[key]["text"])  # 링크는 코드가 사실 목록에서 붙인다
+        self.assertNotIn("https://", finals["instagram"]["text"])
+        self.assertEqual(finals["x"]["size"], x_weight(finals["x"]["text"]))
+
+    def test_x_weight_counts_hangul_double_and_links_as_23(self):
+        self.assertEqual(x_weight("abc"), 3)
+        self.assertEqual(x_weight("가나다"), 6)
+        self.assertEqual(x_weight("가 https://example.com/a/very/long/path?x=1"), 2 + 1 + 23)
+
+    def test_post_issues_catch_length_links_hashtags_and_missing_blocks(self):
+        issues = lambda md: draft_issues(md, self.facts)
+        long_x = GOOD_DRAFT.replace("본문: 새 기능이 모든 유료 요금제에 열렸어요 [f1] #AI", "본문: " + "가" * 130 + " [f1]")
+        found = [i for i in issues(long_x) if i["where"] == "플랫폼 글 X"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("한도를 넘었습니다", found[0]["detail"])  # 줄일 양을 숫자로 알려 준다
+        self.assertEqual(found[0]["route_to"], "writer")
+        fake_link = GOOD_DRAFT.replace("본문: 새 기능이 나왔어요. [f1] 어디에", "본문: 새 기능이 나왔어요. https://evil.example/x [f1] 어디에")
+        self.assertTrue(any(i["type"] == "no_basis" and "링크" in i["detail"] for i in issues(fake_link)))
+        few_tags = GOOD_DRAFT.replace("#AI #노션 #생산성 #업데이트", "#AI")
+        self.assertTrue(any("해시태그" in i["detail"] for i in issues(few_tags)))
+        no_x = GOOD_DRAFT.split("## X")[0] + "\n# 쓰지 못한 내용\n- 없음\n"
+        self.assertTrue(any(i["where"] == "플랫폼 글 X" and i["type"] == "format" for i in issues(no_x)))
+        no_ref = GOOD_DRAFT.replace("본문: 새 기능이 나왔어요. [f1] 어디에", "본문: 새 기능이 나왔어요. 어디에")
+        self.assertTrue(any(i["where"] == "플랫폼 글 Threads" and i["type"] == "no_basis" for i in issues(no_ref)))
+        self.assertEqual(draft_issues(no_x, self.facts, require_posts=False), [])  # 옛 실행의 초안은 글 없이도 구조 검사를 통과한다
+
+    def test_cardnews_page_uses_facts_for_quote_source_and_date(self):
+        state = new_state("Notion AI", None, "20261214-000000")
+        state["draft"], state["facts"] = GOOD_DRAFT, self.facts
+        specs = card_specs(state)
+        self.assertEqual([s["kind"] for s in specs], ["cover", "fact", "fact", "fact", "fact", "closing"])
+        self.assertEqual(specs[1]["quote"], "quote 3 text")  # 카드 2의 근거 [f3]에서 가져온 원문 인용 그대로
+        self.assertEqual(specs[1]["host"], "notion.com")
+        self.assertEqual(specs[1]["date"], "2026-11-20")
+        page = render_cardnews(state)
+        self.assertEqual(page.count('class="card a"'), 6)
+        self.assertIn("<em>제목</em>", page)  # 강조 단어는 제목 안에 있을 때만 칠한다
+        self.assertIn("“quote 3 text”", page)
+        self.assertIn("script-src 'unsafe-inline'", page)
+        self.assertNotIn("{{", page)
+        self.assertNotIn("[f1]", page)  # 근거 ID는 화면과 이미지에 나오지 않는다
+        for key in ("instagram", "facebook", "threads", "x"):
+            self.assertIn(f'id="post-{key}"', page)
+
+    def test_cardnews_escapes_text_and_skips_unmatched_highlight(self):
+        state = new_state("<img src=x onerror=alert(1)>", None, "20261214-000000")
+        evil = GOOD_DRAFT.replace("제목: 카드 제목 2\n강조: 제목", "제목: <b>굵게</b> 제목\n강조: 없는말")
+        state["draft"], state["facts"] = evil, self.facts
+        page = render_cardnews(state)
+        self.assertNotIn("<img src=x", page)
+        self.assertNotIn("<b>굵게</b>", page)
+        self.assertIn("&lt;b&gt;굵게&lt;/b&gt;", page)
+        self.assertNotIn("<em>없는말</em>", page)
+
+    def test_old_draft_without_posts_still_renders(self):
+        state = new_state("t", None, "20261214-000000")
+        state["draft"] = GOOD_DRAFT.split("# 플랫폼 글")[0] + "# 쓰지 못한 내용\n- 없음\n"
+        state["facts"] = self.facts
+        self.assertIn("플랫폼 글이 없습니다", render_cardnews(state))
 
     def test_selected_angle_section_is_not_swallowed_by_angles(self):
         # "선택한 각도와 이유" 제목이 "각도 3가지" 섹션으로 잘못 분류되어 요약이 '미정'이 되던 버그의 회귀 테스트
@@ -395,6 +477,27 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.assertEqual(len(s["rejected_facts"]), 2)
         self.assertTrue(Path(s["output_path"]).is_file())
         self.assertGreater(s["metrics"]["tokens"]["input"], 0)
+
+    def test_full_run_also_publishes_cardnews_and_survives_its_failure(self):
+        run, _ = self._run([{"issues": []}])
+        run.execute()
+        self.assertTrue(Path(run.state["cardnews_path"]).is_file())
+        self.assertIn("cardnews-", run.state["cardnews_path"])
+        broken, _ = self._run([{"issues": []}])
+        import app.pipeline as pipeline
+        original = pipeline.render_cardnews
+        pipeline.render_cardnews = lambda state: (_ for _ in ()).throw(ValueError("boom"))
+        try:
+            self.assertEqual(broken.execute(), 0)
+        finally:
+            pipeline.render_cardnews = original
+        self.assertEqual(broken.state["stage"], "published")  # 카드 페이지가 실패해도 브리핑은 게시된다
+        self.assertIsNone(broken.state["cardnews_path"])
+
+    def test_writer_prompt_includes_platform_copy_skill(self):
+        text = system_prompt("writer", "2026-12-14")
+        self.assertIn("참고 스킬: platform-copy", text)
+        self.assertIn("참고 스킬: card-news-writing", text)
 
     def test_rework_then_pass_and_limit(self):
         issue = {"where": "카드 2", "sentence": "x", "type": "overclaim", "detail": "과장", "route_to": "writer"}

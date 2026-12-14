@@ -9,9 +9,9 @@ description: "AI·생산성 툴 주제 하나를 받아 리서처 → 콘텐츠 
 | 에이전트 | 역할 | 사용 스킬 |
 |---|---|---|
 | `researcher` | 검색·열람, 사실 레코드 작성 | `fact-research` |
-| `content-writer` | 각도 3가지, 카드뉴스 초안 | `card-news-writing` |
+| `content-writer` | 각도 3가지, 카드뉴스 초안, 플랫폼 글 4종 | `card-news-writing`, `platform-copy` |
 | `fact-checker` | 초안과 사실 대조, 통과·반려 | `fact-check-rules` |
-| `web-editor` | 브리핑 HTML 조립 | `briefing-page` |
+| `web-editor` | 브리핑 HTML과 카드 이미지·플랫폼 글 페이지 조립 | `briefing-page` |
 
 ## 실행 모드와 이유
 **서브에이전트 위임(순차) + 생성·검증 루프.**
@@ -51,7 +51,7 @@ description: "AI·생산성 툴 주제 하나를 받아 리서처 → 콘텐츠 
 - 수정 사항은 `_workspace/05_user_edits.md`에 기록한다.
 
 ## 6단계: 페이지 조립 (`web-editor`)
-- 승인된 내용만 넘겨 호출한다. 결과: `output/briefing.html`.
+- 승인된 내용만 넘겨 호출한다. 결과: `output/briefing.html`, `output/cardnews.html`(카드 이미지와 Instagram·Facebook·Threads·X 글).
 - 완료 후 파일이 실제로 생겼는지 직접 확인하고, 경로를 사용자에게 알린다.
 
 ## 데이터 전달
@@ -63,7 +63,7 @@ description: "AI·생산성 툴 주제 하나를 받아 리서처 → 콘텐츠 
 | 초안 | `03_writer_draft.md` |
 | 판정 | `04_fact-checker_verdict.json` |
 | 사용자 수정 | `05_user_edits.md` |
-| 최종 | `output/briefing.html` |
+| 최종 | `output/briefing.html`, `output/cardnews.html` |
 
 `_workspace/`는 사후 검증을 위해 지우지 않는다.
 
@@ -82,16 +82,16 @@ description: "AI·생산성 툴 주제 하나를 받아 리서처 → 콘텐츠 
 | 검색·열람 도구 | `web_search`, `fetch_page` |
 | 인용문 검증 스크립트 | 같은 규칙을 서비스 코드로 구현 |
 | 사람 승인 1·2 | 승인 화면 |
-| `web-editor` | 템플릿 코드와 `publish_briefing`(승인 후에만) |
+| `web-editor` | 템플릿 코드와 `publish_briefing`·`publish_cardnews`(승인 후에만) |
 | `_workspace/` 파일 | 실행(run) 상태 저장소 |
 
 ## 테스트 시나리오
 **정상 흐름:** "Notion AI 최근 업데이트로 브리핑 만들어줘"
 1. 계획을 보여 주고 사용자가 승인한다.
 2. 리서처가 공식 문서에서 사실 5개 이상을 만들고, 인용 검증 통과가 3개 이상이다.
-3. 작가가 각도 3가지와 카드 5장 이상의 초안을 쓰고, 사실 문장마다 ID가 붙어 있다.
+3. 작가가 각도 3가지, 카드 5장 이상의 초안, 4개 플랫폼 글을 쓰고, 사실 문장마다 ID가 붙어 있다.
 4. 팩트체커가 통과 또는 반려하고, 반려면 2회 안에 해결된다.
-5. 사용자가 승인하면 `output/briefing.html`이 생기고, 검수 결과와 출처가 페이지에 보인다.
+5. 사용자가 승인하면 `output/briefing.html`과 `output/cardnews.html`이 생기고, 검수 결과와 출처가 브리핑에 보이며 카드 이미지를 PNG로 저장할 수 있다.
 
 **오류 흐름:** 공식 자료가 거의 없는 주제 (예: 막 나온 이름뿐인 툴)
 1. 리서처가 사실을 3개 이상 못 찾는다.

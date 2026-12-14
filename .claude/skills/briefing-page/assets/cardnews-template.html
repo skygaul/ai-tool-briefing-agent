@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/* 카드뉴스 이미지·글 페이지. 카드는 4:5이고 모든 크기는 --u(카드 너비의 1%)로 정한다. 화면 미리보기는 3px, PNG 저장은 10.8px(1080×1350) */
+:root{color-scheme:light;--bg:#F6F1E7;--paper:#FFFDF7;--line:#D9D0BE;--ink:#23303F;--muted:#566577;--primary:#4B6C8F;--butter:#F3DFA2;
+  --pt:#F3C94B;--pt2:#F3C94B;--ok:#2F5A3A;--bad:#7A3D2E;
+  --sans:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic","Nanum Gothic",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;padding:28px 20px 64px}
+.page{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+header.bar{display:flex;gap:16px 24px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}
+h1{font-size:22px;line-height:1.35}
+.sub{font-size:13px;color:var(--muted);margin-top:4px}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.tools label{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.tools input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;width:170px;background:var(--paper);color:var(--ink)}
+button{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--ink);background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+button:disabled{opacity:.6;cursor:progress}
+#status{font-size:13px;color:var(--muted)}
+#status:empty{display:none}
+.cards{display:flex;flex-wrap:wrap;gap:20px}
+.cell{width:300px;display:flex;flex-direction:column;gap:8px}
+.cell .row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+h2{font-size:17px}
+.posts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.post{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.post header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.post h3{font-size:15px}
+.post textarea{font:inherit;font-size:14px;line-height:1.65;width:100%;min-height:200px;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:10px;background:#fff;color:var(--ink)}
+.count{font-size:12px;color:var(--ok);font-weight:700}
+.count.over{color:var(--bad)}
+.hint{font-size:12px;color:var(--muted)}
+.empty{font-size:13px;color:var(--muted);background:var(--paper);border:1px dashed var(--line);border-radius:8px;padding:12px}
+.card{--u:3px;width:calc(var(--u)*100);height:calc(var(--u)*125);position:relative;overflow:hidden;border-radius:10px;box-shadow:0 6px 22px rgba(20,25,35,.16);flex:none}
+.card .in{position:absolute;inset:0;padding:calc(var(--u)*7);display:flex;flex-direction:column}
+.push{margin-top:auto}
+.grow{flex:1;display:flex;flex-direction:column}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:420px){.cell{width:100%}}
+/* 카드: 다크 브리프, 포인트 색은 버터 옐로 */
+.a{background:#0c0d0c;color:#fff;font-family:var(--sans)}
+.a .bg{position:absolute;inset:0;background:
+  radial-gradient(110% 60% at 85% 0%,color-mix(in srgb,var(--pt) 20%,transparent),transparent 62%),
+  radial-gradient(90% 55% at 5% 38%,#2b3447,transparent 70%),
+  linear-gradient(180deg,#1b1f1d 0%,#0c0d0c 75%)}
+.a .scrim{position:absolute;inset:0;background:linear-gradient(180deg,transparent 28%,rgba(12,13,12,.88) 60%,#0c0d0c 82%)}
+.a .top{display:flex;justify-content:space-between;font-size:calc(var(--u)*3);font-weight:500;color:rgba(255,255,255,.82)}
+.a .top b{color:#fff;font-weight:700}
+.a .top .pg{font-weight:500}
+.a .top .pg i{font-style:normal;color:var(--pt);font-weight:900}
+.a .src{font-size:calc(var(--u)*2.6);margin-top:calc(var(--u)*2);color:rgba(255,255,255,.7)}
+.a .src b{font-weight:900;letter-spacing:.08em;margin-right:calc(var(--u)*1.5);color:#fff}
+.a .win{position:absolute;left:calc(var(--u)*11);right:calc(var(--u)*11);top:calc(var(--u)*25);height:calc(var(--u)*36);border-radius:calc(var(--u)*3);border:.calc(var(--u)*4) solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);overflow:hidden}
+.a .win i{display:block;height:calc(var(--u)*5.5);border-bottom:.calc(var(--u)*3) solid rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
+.a .win u{display:block;height:calc(var(--u)*2);margin:calc(var(--u)*3.2) calc(var(--u)*4) 0;border-radius:calc(var(--u)*1);background:rgba(255,255,255,.16);text-decoration:none}
+.a .win u:nth-of-type(2){width:60%}
+.a .win u:nth-of-type(3){width:75%;background:color-mix(in srgb,var(--pt) 60%,transparent)}
+.a .k{font-size:calc(var(--u)*3.1);font-weight:900;letter-spacing:.04em;color:var(--pt);margin-bottom:calc(var(--u)*2.4)}
+.a .k span{color:rgba(255,255,255,.9);margin-left:calc(var(--u)*1.5)}
+.a h3{font-size:calc(var(--u)*10.4);line-height:1.18;font-weight:900;letter-spacing:-.025em;text-wrap:balance}
+.a h3 em{font-style:normal;color:var(--pt)}
+.a p{font-size:calc(var(--u)*4.2);line-height:1.55;margin-top:calc(var(--u)*4);color:rgba(255,255,255,.86)}
+.a p b{color:var(--pt);font-weight:700}
+.a blockquote{margin-top:calc(var(--u)*5);border-left:.calc(var(--u)*9) solid var(--pt);padding-left:calc(var(--u)*4);font-size:calc(var(--u)*4.5);line-height:1.55;font-weight:500}
+.a .chip{display:inline-flex;gap:calc(var(--u)*2);align-items:center;margin-top:calc(var(--u)*5);background:rgba(255,255,255,.1);border-radius:99px;padding:calc(var(--u)*1.6) calc(var(--u)*3.4);font-size:calc(var(--u)*2.8);align-self:flex-start}
+.a .chip i{display:block;width:calc(var(--u)*1.8);height:calc(var(--u)*1.8);border-radius:50%;background:var(--pt)}
+.a .ft{display:flex;justify-content:space-between;border-top:.calc(var(--u)*3) solid rgba(255,255,255,.22);margin-top:calc(var(--u)*5);padding-top:calc(var(--u)*3.2);font-size:calc(var(--u)*3);color:rgba(255,255,255,.8)}
+.a .ft b{color:var(--pt);font-weight:900;letter-spacing:.05em;margin-right:calc(var(--u)*1.5)}
+.a .ft strong{color:#fff;font-weight:700}
+
+
+.a .clamp3{-webkit-line-clamp:3}.a .clamp4{-webkit-line-clamp:4}
+.a h3,.a p,.a blockquote{word-break:keep-all;overflow-wrap:anywhere}  /* 한글은 단어(띄어쓰기) 단위로 줄을 바꾼다. 긴 영문 주소만 중간에서 자른다 */
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="bar">
+    <div><h1>{{TITLE}}</h1><p class="sub">{{SUBTITLE}}</p></div>
+    <div class="tools">
+      <label for="handle">계정 이름 <input id="handle" type="text" value="@your_handle" autocomplete="off" maxlength="30"></label>
+      <button id="zip" class="primary" type="button">모든 이미지 저장 (zip)</button>
+    </div>
+  </header>
+  <div id="status" role="status"></div>
+  <section aria-label="카드 이미지"><div class="cards">{{CARDS_HTML}}</div></section>
+  <section aria-label="플랫폼별 글"><h2>플랫폼별 글</h2><p class="hint" style="margin-bottom:12px">{{POSTS_NOTE}}</p><div class="posts">{{POSTS_HTML}}</div></section>
+</div>
+<script>
+(function () {
+  "use strict";
+  var W = 1080, H = 1350, RUN = "{{RUN_ID}}";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var statusEl = $("#status");
+  function say(msg) { statusEl.textContent = msg; }
+
+  // 계정 이름: 화면의 모든 카드에 바로 반영하고, 가능하면 이 브라우저에 기억한다
+  var handle = $("#handle");
+  try { var saved = localStorage.getItem("cardnews-handle"); if (saved) handle.value = saved; } catch (e) {}
+  function applyHandle() {
+    var v = handle.value.trim() || "@your_handle";
+    document.querySelectorAll(".handle").forEach(function (n) { n.textContent = v; });
+    try { localStorage.setItem("cardnews-handle", handle.value); } catch (e) {}
+  }
+  handle.addEventListener("input", applyHandle); applyHandle();
+
+  // 카드 → PNG: 계산된 스타일을 모두 인라인으로 복사해 SVG foreignObject에 넣고 캔버스에 그린다(외부 라이브러리 없음)
+  function inlineStyles(src, dst) {
+    var cs = getComputedStyle(src), css = "";
+    for (var i = 0; i < cs.length; i++) css += cs[i] + ":" + cs.getPropertyValue(cs[i]) + ";";
+    dst.setAttribute("style", css);
+    for (var j = 0; j < src.children.length; j++) inlineStyles(src.children[j], dst.children[j]);
+  }
+  function toPng(card) {
+    var holder = document.createElement("div");
+    holder.style.cssText = "position:fixed;left:-99999px;top:0;";
+    var live = card.cloneNode(true);
+    live.style.setProperty("--u", "10.8px");
+    holder.appendChild(live); document.body.appendChild(holder);
+    var flat = live.cloneNode(true);
+    inlineStyles(live, flat);
+    holder.remove();
+    flat.style.cssText += ";width:" + W + "px;height:" + H + "px;border-radius:0;box-shadow:none;margin:0;";
+    flat.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+    var xml = new XMLSerializer().serializeToString(flat);
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '"><foreignObject width="100%" height="100%">' + xml + "</foreignObject></svg>";
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
+        canvas.getContext("2d").drawImage(img, 0, 0);
+        try { canvas.toBlob(function (b) { b ? resolve(b) : reject(new Error("PNG 변환 실패")); }, "image/png"); }
+        catch (e) { reject(new Error("이 브라우저에서는 이미지 저장이 막혀 있습니다(" + e.name + ").")); }
+      };
+      img.onerror = function () { reject(new Error("카드를 이미지로 그리지 못했습니다.")); };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+  function fileName(i) { return RUN + "-card-" + String(i + 1).padStart(2, "0") + ".png"; }
+  function save(blob, name) {
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".cell .card"));
+  document.querySelectorAll("button[data-card]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = Number(b.getAttribute("data-card")); b.disabled = true; say("이미지를 만드는 중...");
+      toPng(cards[i]).then(function (blob) { save(blob, fileName(i)); say(fileName(i) + " 저장"); })
+        .catch(function (e) { say(e.message); }).then(function () { b.disabled = false; });
+    });
+  });
+
+  // 가장 단순한 zip(압축 없음). PNG는 이미 압축돼 있어서 저장만 해도 크기가 같다
+  var table = (function () { var t = [], c; for (var n = 0; n < 256; n++) { c = n; for (var k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = table[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    var d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), day = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), crc = crc32(f.data), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, time, true); h.setUint16(12, day, true); h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true);
+      h.setUint32(22, f.data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      parts.push(h.buffer, name, f.data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, time, true); c.setUint16(14, day, true); c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true);
+      c.setUint32(24, f.data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, offset, true);
+      central.push(c.buffer, name);
+      offset += 30 + name.length + f.data.length;
+    });
+    var size = central.reduce(function (n, p) { return n + (p.byteLength || p.length); }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, size, true); end.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [end.buffer]), { type: "application/zip" });
+  }
+  $("#zip").addEventListener("click", function () {
+    var btn = $("#zip"), files = []; btn.disabled = true;
+    (function next(i) {
+      if (i === cards.length) { save(zip(files), RUN + "-cards.zip"); say(cards.length + "장을 zip으로 저장했습니다."); btn.disabled = false; return; }
+      say("이미지를 만드는 중... " + (i + 1) + " / " + cards.length);
+      toPng(cards[i]).then(function (blob) { return blob.arrayBuffer(); })
+        .then(function (buf) { files.push({ name: fileName(i), data: new Uint8Array(buf) }); next(i + 1); })
+        .catch(function (e) { say(e.message); btn.disabled = false; });
+    })(0);
+  });
+
+  // 글 복사
+  document.querySelectorAll("button[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var box = document.getElementById(b.getAttribute("data-copy"));
+      function done() { var t = b.textContent; b.textContent = "복사됨"; setTimeout(function () { b.textContent = t; }, 1500); }
+      function fallback() { box.focus(); box.select(); try { document.execCommand("copy") && done(); } catch (e) { say("복사하지 못했습니다. 글을 직접 선택해 복사하세요."); } }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(done, fallback); else fallback();
+    });
+  });
+})();
+</script>
+</body>
+</html>

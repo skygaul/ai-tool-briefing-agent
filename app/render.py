@@ -13,7 +13,12 @@ from .config import ROOT
 
 TEMPLATE_PATH = ROOT / ".claude" / "skills" / "briefing-page" / "assets" / "briefing-template.html"
 FACT_REF = re.compile(r"\[(f\d+)\]")
-SECTION_KEYS = {"angles": "각도", "selection": "선택한 각도", "cards": "카드뉴스", "skipped": "쓰지 못한"}
+SECTION_KEYS = {"angles": "각도", "selection": "선택한 각도", "cards": "카드뉴스", "posts": "플랫폼", "skipped": "쓰지 못한"}
+PLATFORMS = [("instagram", "Instagram"), ("facebook", "Facebook"), ("threads", "Threads"), ("x", "X")]
+POST_LIMITS = {"instagram": 2200, "facebook": 3000, "threads": 500, "x": 280}  # 각 플랫폼의 글자 수 한도(X는 가중치 기준)
+HASHTAG_RANGE = (3, 30)  # 인스타그램 해시태그 수(플랫폼 상한 30)
+URL_RE = re.compile(r"https?://[^\s)>\]]+")
+REFS_RE = re.compile(r"(?:\s*\[f\d+\])+")
 
 
 def esc(text) -> str:
@@ -48,17 +53,92 @@ def parse_draft(md: str) -> dict:
     for i in range(1, len(blocks) - 1, 2):
         number, block = int(blocks[i]), blocks[i + 1]
         title = re.search(r"제목\s*[:：]\s*(.+)", block)
+        highlight = re.search(r"^[ \t]*강조\s*[:：]\s*(.+)$", block, re.MULTILINE)
         body = re.search(r"본문\s*[:：]\s*(.+)", block, re.DOTALL)
+        body_text = (body.group(1).strip() if body else block.strip())
+        body_text = re.sub(r"^[ \t]*강조\s*[:：].*$", "", body_text, flags=re.MULTILINE).strip()  # 강조 줄이 본문 뒤에 와도 본문에 섞지 않는다
         cards.append({
             "n": number,
             "title": title.group(1).strip() if title else "",
-            "body": (body.group(1).strip() if body else block.strip()),
+            "highlight": highlight.group(1).strip().strip("'\"“”‘’") if highlight else "",
+            "body": body_text,
         })
     sections["card_list"] = cards
+    sections["post_map"] = parse_posts(sections["posts"])
     return sections
 
 
-def draft_issues(md: str, facts: list[dict]) -> list[dict]:
+def parse_posts(text: str) -> dict:
+    """`## Instagram` 같은 블록으로 나뉜 플랫폼 글을 {플랫폼: {"text", "hashtags"}}로 읽는다."""
+    posts: dict[str, dict] = {}
+    blocks = re.split(r"^##\s*(Instagram|Facebook|Threads|X|Twitter)\s*$", text, flags=re.MULTILINE | re.IGNORECASE)
+    for i in range(1, len(blocks) - 1, 2):
+        key = blocks[i].lower()
+        key = "x" if key == "twitter" else key
+        block = blocks[i + 1].strip()
+        hashtags: list[str] = []
+        if key == "instagram":
+            caption = re.search(r"캡션\s*[:：]\s*(.+?)(?=^[ \t]*해시태그\s*[:：]|\Z)", block, re.DOTALL | re.MULTILINE)
+            tags = re.search(r"^[ \t]*해시태그\s*[:：]\s*(.+)$", block, re.MULTILINE)
+            body = caption.group(1).strip() if caption else block
+            hashtags = re.findall(r"#[^\s#]+", tags.group(1)) if tags else []
+        else:
+            found = re.search(r"본문\s*[:：]\s*(.+)", block, re.DOTALL)
+            body = (found.group(1) if found else block).strip()
+        posts[key] = {"text": body, "hashtags": hashtags}
+    return posts
+
+
+def strip_refs(text: str) -> str:
+    """복사해 쓰는 글에서는 근거 사실 ID(`[f1]`)를 뺀다. ID는 검수용 표시다."""
+    return REFS_RE.sub("", text).strip()
+
+
+def x_weight(text: str) -> int:
+    """X의 글자 수 규칙: 한글·한자·이모지는 2, 라틴 문자는 1, 링크는 길이와 상관없이 23으로 센다. 한도는 280."""
+    weight = 0
+    for ch in URL_RE.sub("x" * 23, text):
+        o = ord(ch)
+        weight += 1 if (o <= 4351 or 8192 <= o <= 8205 or 8208 <= o <= 8223 or 8242 <= o <= 8247) else 2
+    return weight
+
+
+def primary_source(parsed: dict, facts: list[dict]) -> str:
+    """플랫폼 글에 붙일 출처 링크: 카드와 글에서 가장 많이 근거로 쓰인 사실의 출처 URL. 코드가 고르므로 작가가 링크를 지어낼 수 없다."""
+    by_id = {f["id"]: f for f in facts}
+    counts: dict[str, int] = {}
+    texts = [c["title"] + " " + c["body"] for c in parsed["card_list"]] + [p["text"] for p in parsed["post_map"].values()]
+    for text in texts:
+        for fid in FACT_REF.findall(text):
+            if fid in by_id:
+                url = by_id[fid]["source_url"]
+                counts[url] = counts.get(url, 0) + 1
+    if counts:
+        return max(counts, key=lambda u: counts[u])
+    return facts[0]["source_url"] if facts else ""
+
+
+def final_posts(parsed: dict, facts: list[dict]) -> dict[str, dict]:
+    """붙여 넣을 최종 글. 근거 ID를 빼고 해시태그와 출처 링크를 코드가 붙인다. 길이는 플랫폼 규칙으로 센다."""
+    url = primary_source(parsed, facts)
+    out: dict[str, dict] = {}
+    for key, _label in PLATFORMS:
+        post = parsed["post_map"].get(key)
+        if not post:
+            continue
+        body = strip_refs(post["text"])
+        if key == "instagram":
+            text = body + ("\n\n" + " ".join(post["hashtags"]) if post["hashtags"] else "")
+        elif key == "x":
+            text = body + (" " + url if url else "")
+        else:
+            text = body + ("\n\n" + url if url else "")
+        size = x_weight(text) if key == "x" else len(text)
+        out[key] = {"text": text, "size": size, "limit": POST_LIMITS[key], "hashtags": len(post["hashtags"]), "url": url}
+    return out
+
+
+def draft_issues(md: str, facts: list[dict], require_posts: bool = True) -> list[dict]:
     """코드가 먼저 확인하는 구조·근거 ID 문제. 판정 JSON의 issues와 같은 형식으로 돌려준다."""
     issues: list[dict] = []
     parsed = parse_draft(md)
@@ -88,6 +168,46 @@ def draft_issues(md: str, facts: list[dict]) -> list[dict]:
     if not cards:
         issues.append({"where": "초안 전체", "sentence": "", "type": "format",
                        "detail": "`## 카드 N` 형식의 카드를 찾지 못했습니다.", "route_to": "writer", "source": "code"})
+    if require_posts and cards:
+        issues.extend(post_issues(parsed, facts, by_id, missing_date_route))
+    return issues
+
+
+def post_issues(parsed: dict, facts: list[dict], by_id: dict, missing_date_route: str) -> list[dict]:
+    """플랫폼 글의 구조·근거 ID·링크·길이 문제. 길이는 사람이 세지 않아도 되도록 코드가 정확한 숫자를 알려 준다."""
+    issues: list[dict] = []
+    posts = parsed["post_map"]
+    finals = final_posts(parsed, facts)
+    known_urls = {f["source_url"] for f in facts}
+
+    def add(where, sentence, kind, detail, route="writer"):
+        issues.append({"where": where, "sentence": sentence[:80], "type": kind, "detail": detail, "route_to": route, "source": "code"})
+
+    for key, label in PLATFORMS:
+        where = f"플랫폼 글 {label}"
+        post = posts.get(key)
+        if not post or not post["text"].strip():
+            add(where, "", "format", f"`# 플랫폼 글` 아래에 `## {label}` 블록이 없거나 비어 있습니다.")
+            continue
+        ids = FACT_REF.findall(post["text"])
+        if not ids:
+            add(where, post["text"], "no_basis", "사실을 말하는 문장에 근거 사실 ID(`[f1]`)가 없습니다.")
+        for fid in dict.fromkeys(ids):
+            if fid not in by_id:
+                add(where, f"[{fid}]", "no_basis", f"사실 목록에 없는 근거 ID {fid}를 썼습니다.")
+            elif not by_id[fid].get("published"):
+                add(where, f"[{fid}]", "missing_date", f"{fid}의 출처에서 날짜를 확인하지 못했습니다. 다른 사실로 바꾸거나 문장을 삭제하세요.", missing_date_route)
+        for url in URL_RE.findall(post["text"]):
+            if url.rstrip(".,") not in known_urls:
+                add(where, url, "no_basis", "사실 목록에 없는 링크입니다. 링크는 쓰지 마세요. 출처 링크는 코드가 붙입니다.")
+        final = finals.get(key)
+        if final and final["size"] > final["limit"]:
+            unit = "가중 글자 수(한글 2, 링크 23)" if key == "x" else "글자 수"
+            add(where, post["text"], "format", f"{label} 글이 한도를 넘었습니다. 출처 링크와 해시태그까지 합쳐 {unit} {final['size']} > {final['limit']}. "
+                f"{final['size'] - final['limit']} 이상 줄이세요.")
+        if key == "instagram" and not HASHTAG_RANGE[0] <= len(post["hashtags"]) <= HASHTAG_RANGE[1]:
+            add(where, " ".join(post["hashtags"]), "format",
+                f"해시태그가 {len(post['hashtags'])}개입니다. `해시태그:` 줄에 {HASHTAG_RANGE[0]}~{HASHTAG_RANGE[1]}개를 쓰세요(권장 10~20개).")
     return issues
 
 

@@ -149,7 +149,7 @@ function render(run) {
     el("div", { class: "steps" }, run.stages.slice(1).map((s) => el("span", { class: "step " + (run.stages.indexOf(s) <= idx ? "done" : (run.stages.indexOf(s) === idx + 1 && run.status !== "stopped" ? "cur" : "")) }, STAGE_LABEL[s]))),
     run.aborted ? el("div", { class: "err", style: "color:var(--bad)" }, run.aborted) : "",
     run.status === "stopped" && run.stage !== "published" ? el("div", { class: "row" }, el("button", { onclick: async () => { try { await api(`/api/runs/${run.run_id}/resume`, { method: "POST" }); traceNext = traceNext; if (!timer) timer = setInterval(refresh, 2000); refresh(); } catch (e) { alert(e.message); } } }, "이어서 실행")) : "",
-    run.has_output ? el("div", { class: "row" }, el("button", { class: "primary", onclick: openResult }, "브리핑 페이지 열기")) : ""));
+    run.has_output ? el("div", { class: "row" }, el("button", { class: "primary", onclick: openResult }, "브리핑 페이지 열기"), run.has_cardnews ? el("button", { class: "primary", onclick: openCardnews }, "카드뉴스 이미지·글 열기") : "") : ""));
 
   d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
     metric("활성 시간(초)", m.active_seconds.toFixed(1)),
@@ -195,13 +195,15 @@ function approvalCard(run, title, body) {
       el("button", { onclick: () => send("edit") }, "수정 요청"),
       el("button", { class: "danger", onclick: () => confirm("이 실행을 중단할까요?") && send("quit") }, "중단")));
 }
-async function openResult() {
+async function openPage(path) {
   try {
-    const res = await api("/briefing/" + current);
+    const res = await api(path + current);
     const url = URL.createObjectURL(new Blob([await res.text()], { type: "text/html" }));
     window.open(url, "_blank");
   } catch (e) { alert(e.message); }
 }
+const openResult = () => openPage("/briefing/");
+const openCardnews = () => openPage("/cardnews/");
 loadConfig().then(loadRuns);
 </script>
 </body>

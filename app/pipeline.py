@@ -18,6 +18,7 @@ from pathlib import Path
 from .agents import planner_prompt, system_prompt
 from .config import Settings
 from .llm import LLM, LLMError, assistant_msg, tool_msg, user_msg
+from .cardnews import render_cardnews
 from .render import draft_issues, parse_draft, render_briefing
 from .tools import Toolbox, write_atomic
 
@@ -56,7 +57,7 @@ def new_state(topic: str, url: str | None, run_id: str) -> dict:
         "created": datetime.now().isoformat(timespec="seconds"), "stage": "created",
         "plan": None, "facts": [], "rejected_facts": [], "pages": {},
         "draft": "", "verdicts": [], "rework_count": 0, "user_edits": [],
-        "approvals": {}, "output_path": None, "aborted": None,
+        "approvals": {}, "output_path": None, "cardnews_path": None, "aborted": None,
         "metrics": {
             "active_seconds": 0.0, "tokens": {"input": 0, "output": 0, "thinking": 0}, "cost_usd": 0.0,
             "llm_calls": 0, "llm_retries": 0, "fallbacks": 0,
@@ -314,13 +315,13 @@ class Run:
             prompt += (f"\n## 재작업 요청\n이전 초안:\n{s['draft']}\n\n지적 사항(JSON):\n{json.dumps(rework, ensure_ascii=False, indent=1)}\n"
                        "지적된 문장만 고치고 전체 초안을 다시 출력하세요.")
         else:
-            prompt += "\n각도 3가지와 카드뉴스 초안을 쓰세요."
+            prompt += "\n각도 3가지, 카드뉴스 초안, 플랫폼 글(Instagram, Facebook, Threads, X)을 쓰세요."
         system = system_prompt("writer", s["today"])
         response = self.call_llm("writer", system, [user_msg(prompt)])
         draft = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", response.text.strip())
         if not parse_draft(draft)["card_list"]:  # 카드가 하나도 파싱되지 않으면 형식을 잃은 것이므로 한 번 다시 요청한다
-            retry = self.call_llm("writer", system, [user_msg(prompt + "\n\n지정된 구성(# 각도 3가지 → # 선택한 각도와 이유 → # 카드뉴스 초안 → # 쓰지 못한 내용)과 "
-                                                                    "`## 카드 N` + `제목:` + `본문:` 형식을 반드시 지키세요. 근거가 부족한 문장은 빼되 카드는 5장 이상 유지하세요.")])
+            retry = self.call_llm("writer", system, [user_msg(prompt + "\n\n지정된 구성(# 각도 3가지 → # 선택한 각도와 이유 → # 카드뉴스 초안 → # 플랫폼 글 → # 쓰지 못한 내용)과 "
+                                                                    "`## 카드 N` + `제목:` + `강조:` + `본문:` 형식과 `# 플랫폼 글`의 네 블록을 반드시 지키세요. 근거가 부족한 문장은 빼되 카드는 5장 이상 유지하세요.")])
             draft = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", retry.text.strip())
         s["draft"] = draft
         self.set_stage("drafted" if not rework else s["stage"])
@@ -439,7 +440,22 @@ class Run:
             raise Abort("게시 도구는 성공이라고 했지만 파일이 없습니다.")
         s["output_path"] = result["path"]
         self.say(f"  결과 파일: {result['path']} ({result['bytes']:,}바이트)")
+        self.publish_cardnews()
         self.set_stage("published")
+
+    def publish_cardnews(self) -> None:
+        """카드 이미지·플랫폼 글 페이지를 함께 게시한다. 이 페이지가 실패해도 브리핑 게시는 막지 않고 이유를 남긴다."""
+        s = self.state
+        try:
+            result = self.toolbox.publish_cardnews(render_cardnews(s), s["run_id"], approved=s["stage"] == "final_approved")
+        except Exception as error:  # 렌더링 오류도 브리핑 결과를 잃게 하지 않는다
+            result = {"error": f"{type(error).__name__}: {error}"}
+        self.log("tool_call", tool="publish_cardnews", result=result)
+        if "error" in result:
+            self.say(f"  카드뉴스 페이지는 만들지 못했습니다: {result['error']}")
+            return
+        s["cardnews_path"] = result["path"]
+        self.say(f"  카드뉴스 페이지: {result['path']} ({result['bytes']:,}바이트)")
 
     # ------------------------------------------------------------ 실행·요약
     def execute(self) -> int:

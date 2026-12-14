@@ -661,13 +661,19 @@ class Toolbox:
 
     # -- publish_briefing (위험 도구)
     def publish_briefing(self, html_text: str, run_id: str, approved: bool) -> dict:
+        return self._publish("briefing", html_text, run_id, approved)
+
+    def publish_cardnews(self, html_text: str, run_id: str, approved: bool) -> dict:
+        return self._publish("cardnews", html_text, run_id, approved)
+
+    def _publish(self, name: str, html_text: str, run_id: str, approved: bool) -> dict:
         if not approved:
             return {"error": "사람의 최종 승인 전에는 게시할 수 없습니다."}
         if not re.fullmatch(r"[0-9A-Za-z_-]+", run_id):
             return {"error": "잘못된 run_id입니다."}
         folder = self.settings.output_dir
         folder.mkdir(parents=True, exist_ok=True)
-        target = (folder / f"briefing-{run_id}.html").resolve()
+        target = (folder / f"{name}-{run_id}.html").resolve()
         if folder.resolve() not in target.parents:
             return {"error": "지정된 출력 폴더 밖에는 쓸 수 없습니다."}
         write_atomic(target, html_text)

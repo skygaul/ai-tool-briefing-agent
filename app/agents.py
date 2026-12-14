@@ -13,7 +13,7 @@ from .config import ROOT
 
 ROLE_FILES = {
     "researcher": ("researcher", "fact-research"),
-    "writer": ("content-writer", "card-news-writing"),
+    "writer": ("content-writer", ("card-news-writing", "platform-copy")),
     "checker": ("fact-checker", "fact-check-rules"),
 }
 
@@ -38,11 +38,16 @@ def drop_section(text: str, heading_prefix: str) -> str:
 
 
 def load_definition(role: str, root: Path = ROOT) -> str:
-    agent_name, skill_name = ROLE_FILES[role]
+    agent_name, skill_names = ROLE_FILES[role]
+    if isinstance(skill_names, str):
+        skill_names = (skill_names,)
     agent = strip_frontmatter((root / ".claude" / "agents" / f"{agent_name}.md").read_text(encoding="utf-8"))
     agent = drop_section(agent, "## 도구 사용")
-    skill = strip_frontmatter((root / ".claude" / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8"))
-    return f"{agent}\n\n---\n# 참고 스킬: {skill_name}\n\n{skill}"
+    parts = [agent]
+    for skill_name in skill_names:
+        skill = strip_frontmatter((root / ".claude" / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8"))
+        parts.append(f"---\n# 참고 스킬: {skill_name}\n\n{skill}")
+    return "\n\n".join(parts)
 
 
 RUNTIME_RESEARCHER = """
@@ -73,10 +78,11 @@ RUNTIME_WRITER = """
 - 입력으로 사실 목록(JSON)이 주어진다. 이 안의 사실만 쓴다. 파일을 읽거나 쓰지 않는다.
 - published가 null인 사실은 근거로 쓰지 않는다(날짜를 확인할 수 없다). official이 false인 사실은 근거로 쓰되 주의할 점에 적는다.
 - 출력은 마크다운 본문만 쓴다. 인사말이나 설명을 붙이지 않는다. 구성은 정확히 다음 순서다.
-  `# 각도 3가지` → `# 선택한 각도와 이유` → `# 카드뉴스 초안`(`## 카드 1` ... 5~9장, 각 카드는 `제목:` 한 줄과 `본문:` 한두 문장) → `# 쓰지 못한 내용`
+  `# 각도 3가지` → `# 선택한 각도와 이유` → `# 카드뉴스 초안`(`## 카드 1` ... 5~9장, 각 카드는 `제목:` 한 줄, `강조:` 한 단어, `본문:` 한두 문장) → `# 플랫폼 글`(`## Instagram`, `## Facebook`, `## Threads`, `## X` 네 블록) → `# 쓰지 못한 내용`
+- 플랫폼 글에는 링크와 계정 이름을 쓰지 않는다. 링크는 코드가 붙인다. 길이는 platform-copy 스킬의 표를 지킨다.
 - 사실을 말하는 문장 끝에 근거 사실 ID를 `[f1]` 형식으로 붙인다. 목록에 없는 ID를 만들지 않는다.
 - 재작업 요청이 있으면 지적된 문장만 근거가 있는 표현으로 고치거나 삭제하고, 나머지는 그대로 둔다. 전체 초안을 다시 출력한다.
-- 재작업에서도 위 구성과 `## 카드 N`(`제목:`, `본문:`) 형식을 그대로 유지하고 카드는 5장 이상 남긴다. 형식이 무너지면 검수와 조립이 실패한다.
+- 재작업에서도 위 구성과 `## 카드 N`(`제목:`, `강조:`, `본문:`) 형식, 네 플랫폼 글 블록을 그대로 유지하고 카드는 5장 이상 남긴다. 형식이 무너지면 검수와 조립이 실패한다.
 """
 
 RUNTIME_CHECKER = """
@@ -84,6 +90,7 @@ RUNTIME_CHECKER = """
 # 런타임 규칙 (웹 서비스 실행 환경) — 위 문서와 충돌하면 이 규칙을 따른다
 - 오늘 날짜: __TODAY__. stale 판단은 이 날짜를 기준으로 한다.
 - 입력으로 사실 목록(JSON), 초안, 코드가 미리 찾은 문제 목록이 주어진다. 파일을 읽지 않는다.
+- 초안의 `# 플랫폼 글`도 카드와 같은 기준으로 대조한다. 해시태그와 질문·행동 유도 문장은 사실 문장이 아니다.
 - 출력은 fact-check-rules 스킬의 판정 JSON 하나만 낸다(설명 문장 없이). verdict, round, checked_sentences, issues, unchecked 키를 모두 둔다.
 - 코드가 미리 찾은 문제는 따로 판정하지 않아도 된다. 그 밖의 문장만 대조하고, 목록과 중복되는 항목은 넣지 않는다.
 - issues의 route_to는 "writer" 또는 "researcher"만 쓴다.
