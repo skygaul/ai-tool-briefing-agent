@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  body { font-family: system-ui, "Malgun Gothic", sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; line-height: 1.65; color: #1f2933; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid #d5dbe1; padding-bottom: .3rem; }
+  .meta { color: #52606d; font-size: .9rem; }
+  .fact, .angle, .card { border: 1px solid #d5dbe1; border-radius: 8px; padding: .8rem 1rem; margin: .7rem 0; }
+  .quote { color: #52606d; border-left: 3px solid #bcccdc; padding-left: .7rem; margin: .4rem 0; font-size: .92rem; }
+  .tag { display: inline-block; font-size: .75rem; padding: 0 .5rem; border-radius: 99px; background: #e4e7eb; margin-right: .3rem; }
+  .ok { background: #d6f5e3; } .out { background: #fde2e2; }
+  a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+<h1>{{TITLE}}</h1>
+<p class="meta">확인일 {{CHECKED_DATE}}</p>
+
+<h2>한 줄 요약</h2>
+<p>{{SUMMARY}}</p>
+
+<h2>핵심 사실</h2>
+{{FACTS_HTML}}
+
+<h2>검수 결과</h2>
+{{REVIEW_HTML}}
+
+<h2>콘텐츠 각도 3가지</h2>
+{{ANGLES_HTML}}
+
+<h2>카드뉴스 초안</h2>
+{{CARDS_HTML}}
+
+<h2>주의할 점</h2>
+{{CAUTIONS_HTML}}
+
+<h2>출처 목록</h2>
+{{SOURCES_HTML}}
+</body>
+</html>

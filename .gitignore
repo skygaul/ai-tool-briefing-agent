@@ -1,0 +1,14 @@
+# 비밀값: API 키가 든 파일은 절대 커밋하지 않는다
+.env
+.env.*
+!.env.example
+
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 실행 중 생기는 로컬 데이터
+data/
+*.log
