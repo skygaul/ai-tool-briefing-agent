@@ -139,6 +139,7 @@ def status_of(state: dict, run_id: str) -> str:
 class NewRun(BaseModel):
     topic: str = Field(min_length=2, max_length=120)
     url: str | None = Field(default=None, max_length=300)
+    formats: list[str] = Field(default_factory=list, max_length=2)
 
 
 class Approval(BaseModel):
@@ -166,6 +167,9 @@ def create_run(body: NewRun):
     url = (body.url or "").strip() or None
     if url and not re.match(r"^https?://", url):
         raise HTTPException(400, "URL은 http:// 또는 https://로 시작해야 합니다.")
+    formats = [f for f in ("short", "blog") if f in body.formats]
+    if any(f not in ("short", "blog") for f in body.formats):
+        raise HTTPException(400, "형식은 short 또는 blog만 고를 수 있습니다.")
     limit = int(os.environ.get("DAILY_RUN_LIMIT", "10") or 10)
     # 한도·동시 실행 검사와 실행 생성·등록을 한 번에 한다. 나눠서 하면 동시에 온 요청이 둘 다 검사를 통과한다.
     with _lock:
@@ -174,7 +178,7 @@ def create_run(body: NewRun):
         if len(_active) >= MAX_CONCURRENT:
             raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다. 잠시 후 다시 시도하세요.")
         try:
-            run = WebRun.create(settings, get_llm_once(), topic, url)
+            run = WebRun.create(settings, get_llm_once(), topic, url, formats)
         except LLMError as error:
             raise HTTPException(500, f"LLM 설정 오류: {error}")
         _active[run.state["run_id"]] = run

@@ -8,7 +8,7 @@ def get_llm(settings: Settings) -> LLM:
     """LLM_PROVIDER 환경변수로 제공자를 고른다. 루프 코드는 제공자를 모른다."""
     if settings.provider == "gemini":
         from .gemini import GeminiLLM
-        return GeminiLLM(settings.gemini_api_key, settings.fallback_model)
+        return GeminiLLM(settings.gemini_api_key, settings.fallback_model, extra_keys=settings.gemini_extra_keys)
     if settings.provider == "claude":
         from .claude import ClaudeLLM
         return ClaudeLLM()

@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("topic")
     run_p.add_argument("--url", help="공식 URL(선택)")
     run_p.add_argument("--auto-approve", action="store_true", help="승인 단계를 자동 통과(평가·시험용, 기록에 auto로 남음)")
+    run_p.add_argument("--formats", default="", help="추가 형식(쉼표로 구분): short(숏폼 대본), blog(블로그 초안)")
     run_p.add_argument("--cache", action="store_true", help="검색·페이지 결과를 캐시에 고정(평가 재현성)")
 
     resume_p = sub.add_parser("resume", help="중단된 실행을 마지막 완료 단계 다음부터 이어 가기")
@@ -55,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         llm = get_llm(settings)
         if args.command == "run":
-            run = Run.create(settings, llm, args.topic, args.url, auto_approve=args.auto_approve)
+            run = Run.create(settings, llm, args.topic, args.url, formats=[f for f in ("short", "blog") if f in args.formats.split(",")], auto_approve=args.auto_approve)
             run.say(f"실행 ID {run.state['run_id']} · 모델 {settings.model_researcher} · 오늘 {run.state['today']}")
         else:
             run = Run.load(settings, llm, args.run_id, auto_approve=args.auto_approve)

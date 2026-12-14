@@ -9,7 +9,7 @@ description: "AI·생산성 툴 주제 하나를 받아 리서처 → 콘텐츠 
 | 에이전트 | 역할 | 사용 스킬 |
 |---|---|---|
 | `researcher` | 검색·열람, 사실 레코드 작성 | `fact-research` |
-| `content-writer` | 각도 3가지, 카드뉴스 초안, 플랫폼 글 4종 | `card-news-writing`, `platform-copy` |
+| `content-writer` | 각도 3가지, 카드뉴스 초안, 플랫폼 글 4종, (요청 시) 숏폼 대본·블로그 초안 | `card-news-writing`, `platform-copy`, (요청 시) `short-form-script`, `blog-writing` |
 | `fact-checker` | 초안과 사실 대조, 통과·반려 | `fact-check-rules` |
 | `web-editor` | 브리핑 HTML과 카드 이미지·플랫폼 글 페이지 조립 | `briefing-page` |
 

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.agents import system_prompt
 from app.config import Settings
-from app.llm.base import LLM, LLMResponse, ToolCall, Usage
+from app.llm.base import LLM, LLMError, LLMResponse, ToolCall, Usage
 from app.llm.gemini import GeminiLLM, to_gemini_schema
 from app.pipeline import Abort, Run, new_state, parse_json
 from app.cardnews import card_specs, render_cardnews
@@ -190,6 +190,30 @@ class AdapterTests(unittest.TestCase):
         r = llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
         self.assertEqual((r.text, r.retries, r.usage.total), ("hi", 1, 6))
         self.assertEqual(sleeps, [3])
+
+    def test_quota_429_switches_to_second_key_without_waiting(self):
+        sleeps = []
+        llm = GeminiLLM("k1", sleep=sleeps.append, extra_keys=("k2",))
+        used = []
+        ok = (200, {"candidates": [{"content": {"role": "model", "parts": [{"text": "hi"}]}}], "usageMetadata": {}}, 0.1)
+
+        def post(model, body):
+            used.append(llm.api_key)
+            return (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "quota"}}, 0.1) if llm.api_key == "k1" else ok
+        llm._post = post
+        r = llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
+        self.assertEqual((r.text, used, sleeps, llm.key_switches), ("hi", ["k1", "k2"], [], 1))
+        llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
+        self.assertEqual(used[-1], "k2")  # 한도가 찬 첫 키로 되돌아가지 않는다
+
+    def test_all_keys_exhausted_falls_back_to_normal_backoff(self):
+        sleeps = []
+        llm = GeminiLLM("k1", sleep=sleeps.append, extra_keys=("k2",))
+        llm._post = lambda model, body: (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "quota"}}, 0.1)
+        with self.assertRaises(LLMError) as caught:
+            llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
+        self.assertTrue(sleeps)
+        self.assertNotIn("k1", str(caught.exception))
 
     def test_fatal_not_retried_and_fallback(self):
         llm = GeminiLLM("k", fallback_model="fb", sleep=lambda s: None)
@@ -555,6 +579,102 @@ class RenderAndPipelineTests(unittest.TestCase):
 
     def test_parse_json_fenced(self):
         self.assertEqual(parse_json('```json\n{"a": 1}\n```'), {"a": 1})
+
+
+class LongFormatTests(unittest.TestCase):
+    """숏폼 대본·블로그 초안: 파싱, 코드 검사, 최종 글, 페이지 조립."""
+
+    FACTS = [
+        {"id": "f1", "claim": "c1", "quote": "q1", "source_url": "https://a.example/1", "source_title": "문서 1", "published": "2026-12-01", "official": True},
+        {"id": "f2", "claim": "c2", "quote": "q2", "source_url": "https://a.example/2", "source_title": "", "published": "2026-12-02", "official": True},
+        {"id": "f3", "claim": "c3", "quote": "q3", "source_url": "https://a.example/3", "source_title": "문서 3", "published": None, "official": True},
+    ]
+    CARDS = "# 카드뉴스 초안\n" + "".join(f"## 카드 {n}\n제목: 제목{n}\n강조: 키\n본문: 본문 [f1]\n" for n in range(1, 6))
+
+    def short(self, scenes=5, per=62, ref="[f1]"):
+        body = "".join(f"## 장면 {n}\n대사: {'가' * per} {ref}\n화면: 자막\n" for n in range(1, scenes + 1))
+        return "# 숏폼 대본\n제목: 영상 제목\n" + body
+
+    def blog(self, sections=3, per=520, ref="[f1]"):
+        body = "".join(f"## 소제목{n}\n{'나' * per} {ref}\n" for n in range(1, sections + 1))
+        return "# 블로그 초안\n제목: 글 제목\n## 도입\n" + "도" * 100 + "\n" + body + "## 마무리\n" + "끝" * 100 + "\n"
+
+    def issues(self, text, formats):
+        return draft_issues(self.CARDS + text, self.FACTS, require_posts=False, formats=formats)
+
+    def test_valid_short_and_blog_pass(self):
+        found = self.issues(self.short() + self.blog(), ("short", "blog"))
+        self.assertEqual([i["detail"] for i in found], [])
+
+    def test_unrequested_format_is_ignored(self):
+        self.assertEqual(self.issues("", ()), [])
+        self.assertEqual(self.issues(self.short(scenes=1), ("blog",))[0]["where"], "블로그 초안")
+
+    def test_short_limits_are_reported_with_numbers(self):
+        details = " ".join(i["detail"] for i in self.issues(self.short(scenes=2, per=10), ("short",)))
+        self.assertIn("장면은 4~6개", details)
+        self.assertIn("20자", details)  # 대사 합계 20자 → 허용 180자까지 160자 이상 늘리라는 안내가 숫자와 함께 나온다
+        too_long = " ".join(i["detail"] for i in self.issues(self.short(per=100), ("short",)))
+        self.assertIn("줄이세요", too_long)
+
+    def test_blog_requires_refs_known_ids_dates_and_no_links(self):
+        no_ref = self.issues(self.blog(ref=""), ("blog",))
+        self.assertTrue(any(i["type"] == "no_basis" and "소제목" in i["where"] for i in no_ref))
+        unknown = self.issues(self.blog(ref="[f9]"), ("blog",))
+        self.assertTrue(any("f9" in i["detail"] for i in unknown))
+        undated = self.issues(self.blog(ref="[f3]"), ("blog",))
+        self.assertTrue(any(i["type"] == "missing_date" for i in undated))
+        link = self.issues(self.blog().replace("끝끝", "https://evil.example 끝끝"), ("blog",))
+        self.assertTrue(any("링크" in i["detail"] for i in link))
+
+    def test_hype_words_are_flagged(self):
+        found = self.issues(self.blog().replace("끝끝", "완벽하게 끝끝"), ("blog",))
+        self.assertTrue(any(i["type"] == "overclaim" and "완벽" in i["detail"] for i in found))
+        found = self.issues(self.short().replace("가가가", "혁신적 가가가", 1), ("short",))
+        self.assertTrue(any(i["type"] == "overclaim" for i in found))
+
+    def test_missing_sections_are_format_issues(self):
+        found = self.issues("", ("short", "blog"))
+        self.assertEqual(sorted(i["where"] for i in found), ["블로그 초안", "숏폼 대본"])
+
+    def test_blog_final_numbers_footnotes_by_first_appearance(self):
+        from app.formats import blog_final
+        parsed = parse_draft(self.CARDS + "# 블로그 초안\n제목: T\n## 도입\n처음. [f2]\n## 소제목\n내용 [f1][f2]\n## 마무리\n끝\n")["blog_draft"]
+        final = blog_final(parsed, self.FACTS)
+        self.assertIn("처음.[1]", final["markdown"].replace(" [1]", "[1]"))
+        self.assertIn("내용[2][1]", final["markdown"].replace(" [", "["))
+        self.assertEqual(final["sources"], 2)
+        self.assertNotIn("[f", final["markdown"])
+        self.assertTrue(final["markdown"].rstrip().endswith("2026-12-01"))
+
+    def test_blog_footnotes_share_number_for_same_source(self):
+        from app.formats import blog_final
+        facts = [dict(self.FACTS[0]), dict(self.FACTS[1], source_url=self.FACTS[0]["source_url"])]
+        parsed = parse_draft(self.CARDS + "# 블로그 초안\n제목: T\n## 도입\n처음. [f1]\n## 소제목\n내용 [f2]\n## 마무리\n끝\n")["blog_draft"]
+        final = blog_final(parsed, facts)
+        self.assertEqual(final["sources"], 1)
+        self.assertNotIn("[2]", final["markdown"])
+
+    def test_page_shows_only_requested_formats(self):
+        state = new_state("토픽", None, "20261214-000000", ("short",))
+        state.update(facts=self.FACTS, draft=self.CARDS + self.short() + self.blog())
+        page = render_cardnews(state)
+        self.assertIn('id="post-short"', page)
+        self.assertNotIn('id="post-blog"', page)
+        self.assertNotIn("{{", page)
+        self.assertNotIn("[f1]", page)
+        state["formats"] = []
+        self.assertNotIn('id="post-short"', render_cardnews(state))
+
+    def test_writer_prompt_includes_only_requested_skills(self):
+        base = system_prompt("writer", "2026-12-14")
+        both = system_prompt("writer", "2026-12-14", formats=("short", "blog"))
+        self.assertNotIn("# 참고 스킬: short-form-script", base)
+        self.assertNotIn("# 참고 스킬: blog-writing", base)
+        self.assertIn("# 참고 스킬: short-form-script", both)
+        self.assertIn("# 참고 스킬: blog-writing", both)
+        self.assertNotIn("__EXTRA_SECTIONS__", both)
+        self.assertIn("# 숏폼 대본", both)
 
 
 class FailureLimiterTests(unittest.TestCase):

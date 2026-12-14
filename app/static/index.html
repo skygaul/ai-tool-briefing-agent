@@ -64,6 +64,8 @@
       <input id="topic" maxlength="120" placeholder="예: Notion AI 최근 업데이트">
       <label>공식 URL (선택)</label>
       <input id="url" maxlength="300" placeholder="https://www.notion.com">
+      <label>추가 형식 (카드뉴스·플랫폼 글은 항상 만듭니다)</label>
+      <div class="row" style="gap:14px"><label style="margin:0"><input type="checkbox" id="fmt-short"> 숏폼 대본</label><label style="margin:0"><input type="checkbox" id="fmt-blog"> 블로그 초안</label></div>
       <div class="row"><button class="primary" id="start">시작</button></div>
       <div id="err"></div>
     </div>
@@ -112,7 +114,7 @@ async function loadRuns() {
 $("start").onclick = async () => {
   $("err").textContent = "";
   try {
-    const res = await api("/api/runs", { method: "POST", body: JSON.stringify({ topic: $("topic").value, url: $("url").value || null }) });
+    const res = await api("/api/runs", { method: "POST", body: JSON.stringify({ topic: $("topic").value, url: $("url").value || null, formats: ["short", "blog"].filter(f => $("fmt-" + f).checked) }) });
     select((await res.json()).run_id); loadRuns();
   } catch (e) { $("err").textContent = e.message; }
 };

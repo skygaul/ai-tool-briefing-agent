@@ -23,10 +23,14 @@ def to_gemini_schema(schema):
 
 
 class GeminiLLM(LLM):
-    def __init__(self, api_key: str, fallback_model: str = "", sleep=time.sleep):
+    def __init__(self, api_key: str, fallback_model: str = "", sleep=time.sleep, extra_keys=()):
         if not api_key:
             raise LLMError("GEMINI_API_KEY가 비어 있습니다. .env를 확인하세요.", fatal=True)
-        self.api_key = api_key
+        # 첫 키의 한도(429)가 차면 다음 키로 넘어간다. 키를 로그나 오류 문장에 넣지 않는다.
+        self.keys = [api_key] + [k for k in extra_keys if k and k != api_key]
+        self.key_index = 0
+        self.key_switches = 0
+        self.api_key = self.keys[0]
         self.fallback_model = fallback_model
         self._sleep = sleep
 
@@ -78,7 +82,9 @@ class GeminiLLM(LLM):
         retries = 0
         total_seconds = 0.0
         last_message = ""
-        for attempt in range(len(BACKOFF_SECONDS) + 1):
+        switched = 0  # 이 호출에서 키를 바꾼 횟수. 모든 키를 한 번씩 써 봤으면 평소 대기·재시도로 돌아간다
+        attempt = 0
+        while attempt <= len(BACKOFF_SECONDS):
             status, payload, seconds = self._post(model, body)
             total_seconds += seconds
             if status == 200:
@@ -87,9 +93,17 @@ class GeminiLLM(LLM):
             last_message = f"HTTP {status} {error.get('status', '')}: {str(error.get('message', ''))[:200]}"
             if status not in RETRY_STATUSES:
                 raise LLMError(f"[{model}] {last_message}", fatal=True)
+            if status == 429 and switched < len(self.keys) - 1:
+                self.key_index = (self.key_index + 1) % len(self.keys)
+                self.api_key = self.keys[self.key_index]
+                self.key_switches += 1
+                switched += 1
+                retries += 1
+                continue  # 다른 키는 한도가 따로이므로 기다리지 않고 바로 다시 보낸다
             if attempt < len(BACKOFF_SECONDS):
                 retries += 1
                 self._sleep(BACKOFF_SECONDS[attempt])
+            attempt += 1
         raise LLMError(f"[{model}] 재시도 후에도 실패: {last_message}", fatal=False)
 
     @staticmethod

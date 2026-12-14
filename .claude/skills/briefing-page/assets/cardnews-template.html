@@ -34,6 +34,8 @@ h2{font-size:17px}
 .post header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .post h3{font-size:15px}
 .post textarea{font:inherit;font-size:14px;line-height:1.65;width:100%;min-height:200px;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:10px;background:#fff;color:var(--ink)}
+.long{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-top:16px}
+.long .post textarea{min-height:260px}
 .count{font-size:12px;color:var(--ok);font-weight:700}
 .count.over{color:var(--bad)}
 .hint{font-size:12px;color:var(--muted)}
@@ -92,6 +94,7 @@ h2{font-size:17px}
   <div id="status" role="status"></div>
   <section aria-label="카드 이미지"><div class="cards">{{CARDS_HTML}}</div></section>
   <section aria-label="플랫폼별 글"><h2>플랫폼별 글</h2><p class="hint" style="margin-bottom:12px">{{POSTS_NOTE}}</p><div class="posts">{{POSTS_HTML}}</div></section>
+  {{EXTRA_HTML}}
 </div>
 <script>
 (function () {
