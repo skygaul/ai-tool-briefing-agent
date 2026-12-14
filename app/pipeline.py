@@ -317,7 +317,7 @@ class Run:
         self.phase = "write" if not rework else "rework"
         s = self.state
         formats = tuple(s.get("formats") or ())
-        self.say("\n[3] 각도와 카드뉴스 초안 작성" if not rework else f"  → 초안 수정 ({len(rework)}건 반영)")
+        self.say("\n[3] 각도와 카드뉴스 초안 작성" + ("".join(f" + {FORMAT_LABELS[f]}" for f in formats)) if not rework else f"  → 초안 수정 ({len(rework)}건 반영)")
         prompt = f"주제: {s['topic']}\n\n사실 목록(JSON):\n{json.dumps(self.fact_view(usable_only=True), ensure_ascii=False, indent=1)}\n"
         if rework:
             prompt += (f"\n## 재작업 요청\n이전 초안:\n{s['draft']}\n\n지적 사항(JSON):\n{json.dumps(rework, ensure_ascii=False, indent=1)}\n"

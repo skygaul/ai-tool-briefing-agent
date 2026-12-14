@@ -183,7 +183,7 @@ python -m app.cli list
 
 http://localhost:8000 에서 주제를 입력하고, 두 번의 승인 카드에서 승인·수정 요청·중단을 선택합니다.
 
-시험(네트워크·키 불필요, 가짜 LLM 사용, 57개. 웹 보호 시험 4개는 fastapi가 있는 `.venv`에서만 돕니다):
+시험(네트워크·키 불필요, 가짜 LLM 사용, 62개. 웹 보호 시험 4개는 fastapi가 있는 `.venv`에서만 돕니다):
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -236,7 +236,7 @@ app/
   cli.py        CLI
   evaluate.py   평가 실행·보고서 생성
 .claude/        하네스: agents/, skills/
-tests/          오프라인 시험 57개
+tests/          오프라인 시험 62개
 eval/           평가 시나리오·원자료·보고서
 docs/           하네스 기록, 배포 확인, 제출 문구
 captures/       제출용 화면 캡처

@@ -22,6 +22,30 @@
   button.primary { background:var(--brand); color:#fff; box-shadow:3px 3px 0 var(--line); }
   button.danger { color:var(--bad); border-color:var(--bad); }
   button:disabled { opacity:.5; cursor:default; }
+  .opts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:4px 0 2px; }
+  .opt { display:flex; align-items:center; gap:8px; margin:0; padding:8px 10px; border:1.5px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; font-size:13px; line-height:1.3; }
+  .opt input { width:16px; height:16px; padding:0; margin:0; flex:none; accent-color:var(--brand); }
+  .opt small { display:block; font-size:11px; color:var(--mute); }
+  .opt:has(input:checked) { border-color:var(--brand); background:var(--soft); }
+  .opt:has(input:focus-visible) { outline:3px solid var(--brand); outline-offset:2px; }
+  .runs .tp { display:block; font-weight:600; }
+  .runs .mt { display:flex; align-items:center; gap:6px; margin-top:3px; }
+  .runs .tm { font-size:11px; color:var(--mute); margin-left:auto; }
+  .runs .fm { font-size:10px; padding:0 6px; border-radius:4px; border:1px solid var(--line); color:var(--mute); }
+  .runs .toggle { text-align:center; color:var(--mute); font-size:12px; }
+  .openers { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .openers button { padding:8px 10px; font-size:13px; }
+  .now { font-size:13px; margin:2px 0 6px; color:var(--ink); } .now::before { content:"●"; color:var(--brand); margin-right:6px; }
+  details.more { margin-top:10px; } details.more summary { cursor:pointer; font-size:12px; color:var(--mute); }
+  details.more .metrics { margin-top:8px; }
+  button.off { background:#D8DEE5; color:#5D6A78; box-shadow:none; border-color:#B9C3CE; }
+  .fl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:2px 0 4px; }
+  .fl .lb { font-size:12px; color:var(--mute); }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:999px; font-size:12px; border:1px solid var(--line); }
+  .chip i { width:7px; height:7px; border-radius:50%; display:inline-block; }
+  .chip.pending { background:#FAF0D4; color:#5B4310; } .chip.pending i { background:#D19A1F; }
+  .chip.ready { background:#E1F0DC; color:#27500A; } .chip.ready i { background:#4F8F2A; }
+  .chip.missing { background:#F9E2E0; color:#7A1F1F; } .chip.missing i { background:#C0453F; }
   .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
   label { font-size:13px; color:var(--mute); display:block; margin-top:10px; }
   .runs div { padding:9px 6px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
@@ -64,8 +88,11 @@
       <input id="topic" maxlength="120" placeholder="예: Notion AI 최근 업데이트">
       <label>공식 URL (선택)</label>
       <input id="url" maxlength="300" placeholder="https://www.notion.com">
-      <label>추가 형식 (카드뉴스·플랫폼 글은 항상 만듭니다)</label>
-      <div class="row" style="gap:14px"><label style="margin:0"><input type="checkbox" id="fmt-short"> 숏폼 대본</label><label style="margin:0"><input type="checkbox" id="fmt-blog"> 블로그 초안</label></div>
+      <label>추가 형식 <span class="note">(카드뉴스·플랫폼 글은 항상 만듭니다)</span></label>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="fmt-short"><span>숏폼 대본<small>약 45초</small></span></label>
+        <label class="opt"><input type="checkbox" id="fmt-blog"><span>블로그 초안<small>네이버 템플릿</small></span></label>
+      </div>
       <div class="row"><button class="primary" id="start">시작</button></div>
       <div id="err"></div>
     </div>
@@ -99,15 +126,28 @@ async function loadConfig() {
   $("cfg").textContent = `모델 ${c.model} · 검색·열람 ${c.limits.tool_calls}회 · 재작업 ${c.limits.rework}회 · ${c.limits.seconds}초 · 토큰 ${c.limits.tokens.toLocaleString()}`;
   if (c.needs_code) { $("codeBox").hidden = false; $("code").value = sessionStorage.getItem("code") || ""; }
 }
+let showStopped = false;
 async function loadRuns() {
   try {
     const list = await (await api("/api/runs")).json();
     $("err").textContent = "";
     const box = $("runs"); box.replaceChildren();
     if (!list.length) box.append(el("div", { class: "note" }, "아직 없습니다."));
-    for (const r of list) {
-      box.append(el("div", { class: r.run_id === current ? "sel" : "", onclick: () => select(r.run_id) },
-        r.topic, el("span", { class: "badge " + r.status }, STATUS[r.status])));
+    const item = (r) => {
+      const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(r.run_id);
+      const when = m ? `${m[2]}-${m[3]} ${m[4]}:${m[5]}` : "";
+      return el("div", { class: "it" + (r.run_id === current ? " sel" : ""), onclick: () => select(r.run_id) },
+        el("span", { class: "tp" }, r.topic),
+        el("span", { class: "mt" }, el("span", { class: "badge " + r.status, style: "margin-left:0" }, STATUS[r.status]),
+          (r.formats || []).map((k) => el("span", { class: "fm" }, k === "short" ? "숏폼" : "블로그")),
+          el("span", { class: "tm" }, when)));
+    };
+    const stopped = list.filter((r) => r.status === "stopped" && r.run_id !== current);
+    list.filter((r) => !stopped.includes(r)).forEach((r) => box.append(item(r)));
+    if (stopped.length) {
+      box.append(el("div", { class: "toggle", onclick: () => { showStopped = !showStopped; loadRuns(); } },
+        showStopped ? "중단된 실행 접기" : `중단된 실행 ${stopped.length}개 보기`));
+      if (showStopped) stopped.forEach((r) => box.append(item(r)));
     }
   } catch (e) { $("err").textContent = e.message; }
 }
@@ -140,6 +180,20 @@ function fmtEvent(ev) {
   if (ev.event === "waiting_approval") return el("div", { class: "ap" }, el("span", { class: "t" }, t + " "), `사람 승인 대기: ${ev.which}`);
   return el("div", {}, el("span", { class: "t" }, t + " "), ev.event);
 }
+function nowLine(run) {
+  if (run.status === "done" || run.status === "stopped") return "";
+  const last = traceItems[traceItems.length - 1];
+  let text;
+  if (run.waiting === "plan") text = "조사 계획 승인을 기다리는 중입니다. 아래 승인 카드를 확인하세요.";
+  else if (run.waiting === "final") text = "최종본 승인을 기다리는 중입니다. 아래 승인 카드를 확인하세요.";
+  else {
+    const next = run.stages[run.stages.indexOf(run.stage) + 1];
+    text = (next ? STAGE_LABEL[next] + " 단계 진행 중" : "진행 중");
+    if (last && last.event === "tool_call") text += ` · 방금 도구 ${last.tool} 사용`;
+    else if (last && last.event === "llm_call") text += ` · 방금 모델(${last.role}) 응답 받음`;
+  }
+  return el("div", { class: "now" }, text);
+}
 function metric(label, value) { return el("div", { class: "metric" }, el("b", {}, value), el("span", {}, label)); }
 
 function render(run) {
@@ -150,20 +204,9 @@ function render(run) {
   d.append(el("div", { class: "card" },
     el("h2", {}, run.topic, el("span", { class: "badge " + run.status }, STATUS[run.status])),
     el("div", { class: "steps" }, run.stages.slice(1).map((s) => el("span", { class: "step " + (run.stages.indexOf(s) <= idx ? "done" : (run.stages.indexOf(s) === idx + 1 && run.status !== "stopped" ? "cur" : "")) }, STAGE_LABEL[s]))),
-    run.aborted ? el("div", { class: "err", style: "color:var(--bad)" }, run.aborted) : "",
+    run.aborted ? el("div", { class: "err", style: "color:var(--bad)" }, run.aborted) : nowLine(run),
     run.status === "stopped" && run.stage !== "published" ? el("div", { class: "row" }, el("button", { onclick: async () => { try { await api(`/api/runs/${run.run_id}/resume`, { method: "POST" }); traceNext = traceNext; if (!timer) timer = setInterval(refresh, 2000); refresh(); } catch (e) { alert(e.message); } } }, "이어서 실행")) : "",
-    run.has_output ? el("div", { class: "row" }, el("button", { class: "primary", onclick: openResult }, "브리핑 페이지 열기"), run.has_cardnews ? el("button", { class: "primary", onclick: openCardnews }, "카드뉴스 이미지·글 열기") : "") : ""));
-
-  d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
-    metric("활성 시간(초)", m.active_seconds.toFixed(1)),
-    metric("토큰 입력/출력/사고", `${tk.input.toLocaleString()} / ${tk.output.toLocaleString()} / ${tk.thinking.toLocaleString()}`),
-    metric("비용(USD)", "$" + m.cost_usd.toFixed(4)),
-    metric("LLM 호출(재시도)", `${m.llm_calls} (${m.llm_retries})`),
-    metric("검색·열람·기록", `${m.tool_calls.web_search || 0} · ${m.tool_calls.fetch_page || 0} · ${m.tool_calls.record_fact || 0}`),
-    metric("도구 오류", m.tool_errors),
-    metric("재작업", run.rework_count),
-    metric("검색 크레딧", m.search_credits)),
-    el("div", { class: "note" }, "활성 시간에는 사람이 승인을 기다린 시간이 들어가지 않습니다.")));
+    formatLine(run), openButtons(run)));
 
   if (run.waiting === "plan") d.append(approvalCard(run, "승인 1 · 조사 계획 확인", el("div", {},
     el("div", {}, "검색어: " + run.plan.queries.join(" / ")),
@@ -176,6 +219,19 @@ function render(run) {
       last && last.issues.length ? el("ul", {}, last.issues.map((i) => el("li", {}, `[${i.type}] ${i.where}: ${i.detail}`))) : "",
       el("pre", { class: "draft" }, run.draft))));
   }
+
+  d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
+    metric("걸린 시간(초)", m.active_seconds.toFixed(1)),
+    metric("검증된 사실", run.facts.length),
+    metric("재작업", run.rework_count)),
+    el("details", { class: "more" }, el("summary", {}, "자세한 지표 보기"), el("div", { class: "metrics" },
+      metric("토큰 입력/출력/사고", `${tk.input.toLocaleString()} / ${tk.output.toLocaleString()} / ${tk.thinking.toLocaleString()}`),
+      metric("비용(USD)", "$" + m.cost_usd.toFixed(4)),
+      metric("LLM 호출(재시도)", `${m.llm_calls} (${m.llm_retries})`),
+      metric("검색·열람·기록", `${m.tool_calls.web_search || 0} · ${m.tool_calls.fetch_page || 0} · ${m.tool_calls.record_fact || 0}`),
+      metric("도구 오류", m.tool_errors),
+      metric("검색 크레딧", m.search_credits))),
+    el("div", { class: "note", style: "margin-top:8px" }, "걸린 시간에는 사람이 승인을 기다린 시간이 들어가지 않습니다.")));
 
   if (run.facts.length) d.append(el("div", { class: "card" }, el("h2", {}, `검증된 사실 ${run.facts.length}개 (원문 인용 일치 확인)`),
     run.facts.map((f) => el("div", { class: "fact" }, el("b", {}, f.id + " "), f.claim,
@@ -197,6 +253,22 @@ function approvalCard(run, title, body) {
       el("button", { class: "primary", onclick: () => send("approve") }, "승인"),
       el("button", { onclick: () => send("edit") }, "수정 요청"),
       el("button", { class: "danger", onclick: () => confirm("이 실행을 중단할까요?") && send("quit") }, "중단")));
+}
+const FORMAT_STATE = { pending: "대기 중", ready: "작성됨", missing: "만들어지지 않음" };
+function formatLine(run) {
+  if (!run.formats || !run.formats.length) return "";
+  return el("div", { class: "fl" }, el("span", { class: "lb" }, "추가 형식"),
+    run.formats.map((f) => el("span", { class: "chip " + f.state }, el("i"), `${f.label} · ${FORMAT_STATE[f.state]}`)));
+}
+function openButtons(run) {
+  const make = (label, ready, why, open) => el("button", { class: ready ? "primary" : "off", onclick: ready ? open : () => alert(why) }, label + " ↗");
+  const buttons = [
+    make("브리핑 페이지 열기", run.has_output, "브리핑 페이지는 게시된 뒤에 열 수 있습니다.", openResult),
+    make("카드뉴스 이미지·글 열기", run.has_cardnews, "카드뉴스 페이지는 게시된 뒤에 열 수 있습니다.", openCardnews),
+  ];
+  (run.formats || []).forEach((f) => buttons.push(make(f.label + " 열기", f.state === "ready" && run.has_output,
+    f.state === "missing" ? "초안에 이 형식이 없어 열 수 없습니다." : "게시된 뒤에 열 수 있습니다.", () => openPage(`/format/${f.key}/`))));
+  return el("div", { class: "openers" }, buttons);
 }
 async function openPage(path) {
   try {

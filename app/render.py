@@ -20,6 +20,9 @@ POST_LIMITS = {"instagram": 2200, "facebook": 3000, "threads": 500, "x": 280}  #
 HASHTAG_RANGE = (3, 30)  # 인스타그램 해시태그 수(플랫폼 상한 30)
 URL_RE = re.compile(r"https?://[^\s)>\]]+")
 REFS_RE = re.compile(r"(?:\s*\[f\d+\])+")
+HYPE_WORDS = ("혁신", "완벽", "파격", "획기적", "압도적", "최초", "극대화", "눈에 띄게", "대폭")  # 근거 문장에 없는 과장 표현
+FOREIGN_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")  # 일본어 가나, 한자(중국어 포함)
+HANGUL_RE = re.compile(r"[\uac00-\ud7a3]")
 
 
 def esc(text) -> str:
@@ -27,8 +30,8 @@ def esc(text) -> str:
 
 
 def link_refs(escaped_text: str) -> str:
-    """이스케이프된 텍스트의 [f3]를 출처 목록으로 이어지는 링크로 바꾼다."""
-    return FACT_REF.sub(lambda m: f'<a href="#src-{m.group(1)}">[{m.group(1)}]</a>', escaped_text)
+    """이스케이프된 텍스트의 [f3]를 출처 목록으로 이어지는 작은 위첨자 링크(f3)로 바꾼다. 본문 줄글을 방해하지 않게 하려는 것이다."""
+    return FACT_REF.sub(lambda m: f'<sup class="ref"><a href="#src-{m.group(1)}" title="근거 {m.group(1)}의 출처로 이동">{m.group(1)}</a></sup>', escaped_text)
 
 
 def parse_draft(md: str) -> dict:
@@ -142,9 +145,44 @@ def final_posts(parsed: dict, facts: list[dict]) -> dict[str, dict]:
     return out
 
 
+def hype_found(text: str) -> list[str]:
+    return [w for w in HYPE_WORDS if w in text]
+
+
+def angle_items(text: str) -> list[dict]:
+    """`# 각도 3가지`에서 각도 이름과 한 줄 요약을 읽는다."""
+    items = []
+    for block in re.split(r"(?m)^\s*(?=\d+[.)]\s)", text):
+        name = re.search(r"각도 이름\**\s*[:：]\s*\**(.+)", block)
+        line = re.search(r"한 줄 요약\**\s*[:：]\s*\**(.+)", block)
+        if name:
+            items.append({"name": name.group(1).strip(" *`"), "line": line.group(1).strip(" *`") if line else ""})
+        elif re.match(r"\s*\d+[.)]\s", block):  # 라벨 없이 "1. 이름" 한 줄만 쓴 경우
+            first = re.sub(r"^\s*\d+[.)]\s*", "", block.strip().splitlines()[0])
+            items.append({"name": strip_refs(first).strip(" *`"), "line": ""})
+    return items
+
+
+def chosen_angle(parsed: dict) -> dict | None:
+    """작가가 고른 각도를 찾는다. 이름이 선택 이유에 나오거나 "첫 번째·1번"처럼 순번으로 말한 경우만 인정하고, 모호하면 None."""
+    items = angle_items(parsed.get("angles", ""))
+    selection = parsed.get("selection", "")
+    for item in items:
+        if item["name"] and item["name"] in selection:
+            return item
+    ordinals = [("첫 번째", "1번", "각도 1", "1번째"), ("두 번째", "2번", "각도 2", "2번째"), ("세 번째", "3번", "각도 3", "3번째")]
+    hits = [i for i, words in enumerate(ordinals) if i < len(items) and any(w in selection for w in words)]
+    return items[hits[0]] if len(hits) == 1 else None
+
+
 def draft_issues(md: str, facts: list[dict], require_posts: bool = True, formats=()) -> list[dict]:
     """코드가 먼저 확인하는 구조·근거 ID 문제. 판정 JSON의 issues와 같은 형식으로 돌려준다."""
     issues: list[dict] = []
+    foreign = FOREIGN_RE.search(md)
+    if foreign:
+        start = max(0, foreign.start() - 15)
+        issues.append({"where": "초안 전체", "sentence": md[start: foreign.end() + 15].replace("\n", " "), "type": "format",
+                       "detail": "한자·중국어·일본어 글자가 있습니다. 모든 글을 한국어(한글)로 다시 쓰세요.", "route_to": "writer", "source": "code"})
     parsed = parse_draft(md)
     cards = parsed["card_list"]
     by_id = {f["id"]: f for f in facts}
@@ -172,6 +210,20 @@ def draft_issues(md: str, facts: list[dict], require_posts: bool = True, formats
     if not cards:
         issues.append({"where": "초안 전체", "sentence": "", "type": "format",
                        "detail": "`## 카드 N` 형식의 카드를 찾지 못했습니다.", "route_to": "writer", "source": "code"})
+
+    def hype(where: str, text: str) -> None:
+        words = hype_found(text)
+        if words:
+            issues.append({"where": where, "sentence": text[:80], "type": "overclaim", "route_to": "writer", "source": "code",
+                           "detail": f"사실보다 강한 표현({', '.join(words)})이 있습니다. 근거 문장에 있는 표현으로 바꾸거나 빼세요."})
+    for card in cards:
+        hype(f"카드 {card['n']}", card["title"] + " " + card["body"])
+    for n, item in enumerate(angle_items(parsed.get("angles", "")), 1):
+        hype(f"각도 {n}", item["name"] + " " + item["line"])
+    for key, label in PLATFORMS:
+        post = parsed["post_map"].get(key)
+        if post:
+            hype(f"플랫폼 글 {label}", post["text"])
     if require_posts and cards:
         issues.extend(post_issues(parsed, facts, by_id, missing_date_route))
     if formats and cards:
@@ -261,11 +313,16 @@ def review_html(state: dict) -> str:
 def sources_html(facts: list[dict]) -> str:
     if not facts:
         return "<p>자료 없음</p>"
-    return "<ol>" + "".join(
-        f'<li id="src-{esc(f["id"])}"><span class="tag">{esc(f["id"])}</span>'
-        f'<a href="{esc(f["source_url"])}" rel="noopener noreferrer">{esc(f["source_title"] or f["source_url"])}</a>'
-        f' · {esc(f["published"] or "발행일 미확인")} · 확인일 {esc(f["retrieved"])}</li>'
-        for f in facts) + "</ol>"
+    groups: dict[tuple, list[dict]] = {}
+    for f in facts:  # 같은 페이지·같은 날짜의 사실은 한 줄로 묶는다. 사실 ID 링크(#src-f2)는 모두 살린다.
+        groups.setdefault((f["source_url"], f["published"], f["retrieved"]), []).append(f)
+    rows = []
+    for (url, published, retrieved), members in groups.items():
+        anchors = "".join(f'<span id="src-{esc(m["id"])}"></span>' for m in members)
+        tags = "".join(f'<span class="tag">{esc(m["id"])}</span>' for m in members)
+        rows.append(f'<li>{anchors}{tags}<a href="{esc(url)}" rel="noopener noreferrer">{esc(members[0]["source_title"] or url)}</a>'
+                    f' · {esc(published or "발행일 미확인")} · 확인일 {esc(retrieved)}</li>')
+    return "<ol>" + "".join(rows) + "</ol>"
 
 
 def paragraphs_html(text: str, css: str = "angle") -> str:
@@ -294,8 +351,9 @@ def cautions_html(state: dict, parsed: dict) -> str:
     verdicts = state["verdicts"]
     if verdicts and verdicts[-1]["issues"]:
         items.append(f"검수에서 해결되지 않은 지적 {len(verdicts[-1]['issues'])}건이 있습니다(검수 결과 참고).")
-    if parsed.get("skipped"):
-        items.append("작가가 근거 부족으로 쓰지 못한 내용: " + parsed["skipped"].replace("\n", " ")[:300])
+    skipped = parsed.get("skipped", "").strip()
+    if skipped and not re.match(r"^[-*\s]*(해당\s*)?(없음|없습니다)", skipped):
+        items.append("작가가 근거 부족으로 쓰지 못한 내용: " + skipped.replace("\n", " ")[:300])
     if not items:
         return "<p>특별히 표시할 주의 사항이 없습니다.</p>"
     return "<ul>" + "".join(f"<li>{esc(i)}</li>" for i in items) + "</ul>"
@@ -303,11 +361,11 @@ def cautions_html(state: dict, parsed: dict) -> str:
 
 def summary_text(state: dict, parsed: dict) -> str:
     sources = len({f["source_url"] for f in state["facts"]})
-    selection = parsed.get("selection", "").strip().splitlines()
-    chosen = selection[0].strip("-* ").strip() if selection else "미정"
-    # 작가가 "선택한 각도: ..." 형태로 쓰면 아래 문장의 라벨과 겹치므로 선행 라벨을 뗀다.
-    chosen = re.sub(r"^\**선택한 각도\**\s*[:：]\s*\**", "", chosen).strip() or "미정"
-    return f"{state['topic']}: 출처 {sources}곳에서 검증된 사실 {len(state['facts'])}개를 모았습니다. 선택한 각도: {chosen}"
+    head = f"{state['topic']}: 출처 {sources}곳에서 검증된 사실 {len(state['facts'])}개를 모았습니다."
+    angle = chosen_angle(parsed)
+    if not angle:
+        return head  # 선택 이유 문장은 작가의 설명이라 요약에 쓰지 않는다
+    return f"{head} 선택한 각도: {angle['name']}" + (f" — {angle['line']}" if angle["line"] else "")
 
 
 def render_briefing(state: dict, template_path: Path = TEMPLATE_PATH) -> str:

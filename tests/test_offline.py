@@ -90,6 +90,13 @@ class ToolTests(unittest.TestCase):
         self.assertFalse(quote_in_text("a b d", "x a b c y"))
         self.assertFalse(quote_in_text("", "abc"))
 
+    def test_record_fact_requires_korean_claim(self):
+        quote = "q" * 20
+        out, _ = self.box.execute("record_fact", {"claim": "这是中文的说明文字", "quote": quote, "source_url": "https://notion.com/r"})
+        self.assertIn("한자", out["error"])
+        out, _ = self.box.execute("record_fact", {"claim": "This is an English sentence.", "quote": quote, "source_url": "https://notion.com/r"})
+        self.assertIn("한국어", out["error"])
+
     def _store(self, url="https://notion.com/r"):
         self.box._store_page(url, extract_page(HTML) | {"final_url": url}, cached=False)
 
@@ -361,9 +368,11 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.assertEqual(specs[1]["host"], "notion.com")
         self.assertEqual(specs[1]["date"], "2026-11-20")
         page = render_cardnews(state)
-        self.assertEqual(page.count('class="card a"'), 6)
+        self.assertEqual(page.count('<article class="card a'), 6)
         self.assertIn("<em>제목</em>", page)  # 강조 단어는 제목 안에 있을 때만 칠한다
-        self.assertIn("“quote 3 text”", page)
+        self.assertNotIn("quote 3 text", page.split('aria-label="플랫폼별 글"')[0])  # 원문 인용은 카드 이미지에 넣지 않는다
+        self.assertIn("notion.com · 발행일 2026-11-20", page)  # 출처·날짜 칩은 남긴다
+        self.assertNotIn('class="win"', page)
         self.assertIn("script-src 'unsafe-inline'", page)
         self.assertNotIn("{{", page)
         self.assertNotIn("[f1]", page)  # 근거 ID는 화면과 이미지에 나오지 않는다
@@ -404,11 +413,30 @@ class RenderAndPipelineTests(unittest.TestCase):
         state["facts"] = self.facts
         self.assertNotIn("미정", render_briefing(state))
         # 선택 줄이 "- 선택한 각도: ..." 라벨을 달고 와도 요약에 라벨이 두 번 나오지 않는다
-        state["draft"] = GOOD_DRAFT.replace("새 기능 소개 — 근거가 가장 많음 [f1]",
-                                            "- 선택한 각도: 새 기능 소개 (근거가 가장 많음)")
+        # 선택 이유 문장(작가의 설명)은 요약에 쓰지 않고, 고른 각도의 이름만 쓴다
         page = render_briefing(state)
         self.assertIn("선택한 각도: 새 기능 소개", page)
-        self.assertNotIn("선택한 각도: 선택한 각도", page)
+        self.assertNotIn("근거가 가장 많음", page.split("한 줄 요약")[1].split("핵심 사실")[0])
+        # 어느 각도인지 모호하면 각도 문장을 쓰지 않는다
+        state["draft"] = GOOD_DRAFT.replace("새 기능 소개 — 근거가 가장 많음 [f1]", "가장 풍부하고 명확한 각도를 골랐습니다.")
+        self.assertNotIn("선택한 각도", render_briefing(state).split("핵심 사실")[0])
+
+    def test_empty_skipped_section_is_hidden_and_sources_are_grouped(self):
+        state = new_state("t", None, "20261214-000000")
+        state["draft"] = GOOD_DRAFT.replace("# 쓰지 못한 내용", "# 쓰지 못한 내용\n- 없음 (모두 반영되었습니다.)") if "# 쓰지 못한 내용" in GOOD_DRAFT else GOOD_DRAFT + "\n# 쓰지 못한 내용\n- 없음 (모두 반영되었습니다.)\n"
+        state["facts"] = self.facts  # 같은 URL·같은 날짜 3개
+        page = render_briefing(state)
+        self.assertIn("특별히 표시할 주의 사항이 없습니다", page)
+        sources = page.split('id="src-f1"')[0].rsplit("<ol>", 1)[1] if False else page.split("출처 목록")[-1]
+        self.assertEqual(sources.count("<li>"), 1)
+        for fid in ("f1", "f2", "f3"):
+            self.assertIn(f'id="src-{fid}"', page)
+
+    def test_hype_words_are_flagged_in_cards_angles_and_posts(self):
+        found = draft_issues(GOOD_DRAFT.replace("새 기능 소개 [f1]", "이미지 편집의 혁신 [f1]", 1), self.facts, require_posts=False)
+        self.assertTrue(any(i["type"] == "overclaim" and i["where"].startswith("각도") for i in found))
+        found = draft_issues(GOOD_DRAFT.replace("내용 1", "완벽한 내용 1", 1), self.facts, require_posts=False)
+        self.assertTrue(any(i["type"] == "overclaim" and i["where"].startswith("카드") for i in found))
 
     def test_briefing_page_carries_its_own_csp(self):
         # 화면이 blob:로 페이지를 열면 서버의 CSP 응답 헤더가 사라지므로 페이지 자체에도 같은 정책이 있어야 한다
@@ -595,9 +623,12 @@ class LongFormatTests(unittest.TestCase):
         body = "".join(f"## 장면 {n}\n대사: {'가' * per} {ref}\n화면: 자막\n" for n in range(1, scenes + 1))
         return "# 숏폼 대본\n제목: 영상 제목\n" + body
 
-    def blog(self, sections=3, per=520, ref="[f1]"):
-        body = "".join(f"## 소제목{n}\n{'나' * per} {ref}\n" for n in range(1, sections + 1))
-        return "# 블로그 초안\n제목: 글 제목\n## 도입\n" + "도" * 100 + "\n" + body + "## 마무리\n" + "끝" * 100 + "\n"
+    def blog(self, sections=3, per=200, ref="[f1]", faq=2, tags=6, summary=3):
+        body = "".join(f"## {n}. 소제목{n}\n{'나' * per} {ref}\n" for n in range(1, sections + 1))
+        qa = "".join(f"Q{n}. 질문{n}입니까?\nA. **핵심 답{n}입니다.** {'보' * 120} [f1]\n" for n in range(1, faq + 1))
+        return ("# 블로그 초안\n제목: 글 제목\n## 서두\n" + "서" * 120 + " **핵심 정답입니다.** [f1]\n" + body
+                + "## 자주 묻는 질문\n" + qa + "## 3줄 요약\n" + "".join(f"{n}. 요약{n}\n" for n in range(1, summary + 1))
+                + "## 태그\n" + " ".join(f"#태그{n}" for n in range(1, tags + 1)) + "\n")
 
     def issues(self, text, formats):
         return draft_issues(self.CARDS + text, self.FACTS, require_posts=False, formats=formats)
@@ -624,11 +655,23 @@ class LongFormatTests(unittest.TestCase):
         self.assertTrue(any("f9" in i["detail"] for i in unknown))
         undated = self.issues(self.blog(ref="[f3]"), ("blog",))
         self.assertTrue(any(i["type"] == "missing_date" for i in undated))
-        link = self.issues(self.blog().replace("끝끝", "https://evil.example 끝끝"), ("blog",))
+        link = self.issues(self.blog().replace("서서", "https://evil.example 서서", 1), ("blog",))
         self.assertTrue(any("링크" in i["detail"] for i in link))
 
+    def test_blog_template_structure_is_checked(self):
+        def details(text):
+            return " ".join(i["detail"] for i in self.issues(text, ("blog",)))
+        self.assertIn("3줄", details(self.blog(summary=2)))
+        self.assertIn("태그", details(self.blog(tags=2)))
+        self.assertIn("자주 묻는 질문", details(self.blog(faq=1)))
+        self.assertIn("소제목", details(self.blog(sections=2)))
+        self.assertIn("굵게", details(self.blog().replace("**핵심 정답입니다.** ", "")))
+        self.assertIn("굵게", details(self.blog().replace("**핵심 답1입니다.**", "핵심 답1입니다.")))
+        self.assertIn("경험", details(self.blog().replace("서서", "직접 써보니 서서", 1)))
+        self.assertIn("인사·예고", details(self.blog().replace("서서", "자세히 알아보겠습니다 서서", 1)))
+
     def test_hype_words_are_flagged(self):
-        found = self.issues(self.blog().replace("끝끝", "완벽하게 끝끝"), ("blog",))
+        found = self.issues(self.blog().replace("서서", "완벽하게 서서", 1), ("blog",))
         self.assertTrue(any(i["type"] == "overclaim" and "완벽" in i["detail"] for i in found))
         found = self.issues(self.short().replace("가가가", "혁신적 가가가", 1), ("short",))
         self.assertTrue(any(i["type"] == "overclaim" for i in found))
@@ -637,34 +680,66 @@ class LongFormatTests(unittest.TestCase):
         found = self.issues("", ("short", "blog"))
         self.assertEqual(sorted(i["where"] for i in found), ["블로그 초안", "숏폼 대본"])
 
-    def test_blog_final_numbers_footnotes_by_first_appearance(self):
+    def test_blog_final_follows_naver_template(self):
         from app.formats import blog_final
-        parsed = parse_draft(self.CARDS + "# 블로그 초안\n제목: T\n## 도입\n처음. [f2]\n## 소제목\n내용 [f1][f2]\n## 마무리\n끝\n")["blog_draft"]
-        final = blog_final(parsed, self.FACTS)
-        self.assertIn("처음.[1]", final["markdown"].replace(" [1]", "[1]"))
-        self.assertIn("내용[2][1]", final["markdown"].replace(" [", "["))
-        self.assertEqual(final["sources"], 2)
-        self.assertNotIn("[f", final["markdown"])
-        self.assertTrue(final["markdown"].rstrip().endswith("2026-12-01"))
+        parsed = parse_draft(self.CARDS + self.blog())["blog_draft"]
+        final = blog_final(parsed, self.FACTS, "2026-12-14")["markdown"]
+        self.assertTrue(final.startswith("[대표 썸네일"))
+        self.assertIn("[글 제목]\n글 제목", final)
+        self.assertIn("1. 소제목1\n(※ 스마트에디터", final)
+        self.assertIn("📸 사진 3 첨부 위치", final)
+        self.assertIn("자주 묻는 질문 (FAQ)", final)
+        self.assertIn("Q2. 질문2입니까?\nA. **핵심 답2입니다.**", final)
+        self.assertIn("💡 최종 3줄 요약\n1. 요약1", final)
+        self.assertIn("정보 확인일: 2026년 12월 14일", final)
+        self.assertIn("도움이 되셨다면", final)
+        self.assertTrue(final.rstrip().endswith("#태그6"))
+        self.assertNotIn("[f", final)
 
-    def test_blog_footnotes_share_number_for_same_source(self):
+    def test_blog_sources_share_one_line_for_same_url(self):
         from app.formats import blog_final
         facts = [dict(self.FACTS[0]), dict(self.FACTS[1], source_url=self.FACTS[0]["source_url"])]
-        parsed = parse_draft(self.CARDS + "# 블로그 초안\n제목: T\n## 도입\n처음. [f1]\n## 소제목\n내용 [f2]\n## 마무리\n끝\n")["blog_draft"]
-        final = blog_final(parsed, facts)
+        draft = self.blog().replace("## 2. 소제목2\n" + "나" * 200 + " [f1]", "## 2. 소제목2\n" + "나" * 200 + " [f2]")
+        final = blog_final(parse_draft(self.CARDS + draft)["blog_draft"], facts, "2026-12-14")
         self.assertEqual(final["sources"], 1)
-        self.assertNotIn("[2]", final["markdown"])
+        self.assertEqual(final["markdown"].count(self.FACTS[0]["source_url"]), 1)
 
-    def test_page_shows_only_requested_formats(self):
-        state = new_state("토픽", None, "20261214-000000", ("short",))
+    def test_cardnews_page_has_no_long_format_sections(self):
+        state = new_state("토픽", None, "20261214-000000", ("short", "blog"))
         state.update(facts=self.FACTS, draft=self.CARDS + self.short() + self.blog())
         page = render_cardnews(state)
-        self.assertIn('id="post-short"', page)
+        self.assertNotIn('id="post-short"', page)
         self.assertNotIn('id="post-blog"', page)
         self.assertNotIn("{{", page)
-        self.assertNotIn("[f1]", page)
+
+    def test_korean_only_draft_check(self):
+        found = draft_issues(self.CARDS + "\n家", self.FACTS, require_posts=False)
+        self.assertTrue(any("한자" in i["detail"] for i in found))
+
+    def test_format_status_for_screen(self):
+        from app.formats import format_status
+        state = new_state("토픽", None, "20261214-000000", ("short", "blog"))
+        state["facts"] = self.FACTS
+        self.assertEqual([i["state"] for i in format_status(state)], ["pending", "pending"])  # 초안 전
+        state["draft"] = self.CARDS + self.short()
+        got = {i["key"]: i for i in format_status(state)}
+        self.assertEqual(got["short"]["state"], "ready")
+        self.assertIn("대사:", got["short"]["text"])
+        self.assertEqual(got["blog"]["state"], "missing")
         state["formats"] = []
-        self.assertNotIn('id="post-short"', render_cardnews(state))
+        self.assertEqual(format_status(state), [])
+
+    def test_format_page_renders_only_ready_requested_format(self):
+        from app.formats import render_format_page
+        state = new_state("토픽 <b>", None, "20261214-000000", ("short",))
+        state.update(facts=self.FACTS, draft=self.CARDS + self.short() + self.blog())
+        page = render_format_page("short", state)
+        self.assertIn("숏폼 대본", page)
+        self.assertNotIn("<b>", page)  # 주제 속 태그가 이스케이프된다
+        self.assertNotIn("[f1]", page)
+        self.assertIsNone(render_format_page("blog", state))  # 요청하지 않은 형식
+        state["draft"] = ""
+        self.assertIsNone(render_format_page("short", state))  # 아직 초안 전
 
     def test_writer_prompt_includes_only_requested_skills(self):
         base = system_prompt("writer", "2026-12-14")

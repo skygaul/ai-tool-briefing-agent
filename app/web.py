@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .config import ROOT, Settings, get_settings
+from .formats import format_status, render_format_page
 from .llm import LLMError, get_llm
 from .pipeline import STAGES, Abort, Run
 from .throttle import FailureLimiter
@@ -196,7 +197,7 @@ def list_runs():
             if sf.is_file() and RUN_ID.match(path.name):
                 s = json.loads(sf.read_text(encoding="utf-8"))
                 out.append({"run_id": s["run_id"], "topic": s["topic"], "stage": s["stage"], "status": status_of(s, s["run_id"]),
-                            "facts": len(s["facts"]), "aborted": s.get("aborted")})
+                            "facts": len(s["facts"]), "aborted": s.get("aborted"), "formats": s.get("formats") or []})
     return out
 
 
@@ -211,6 +212,7 @@ def get_run(run_id: str):
         "draft": state["draft"], "verdicts": state["verdicts"], "rework_count": state["rework_count"],
         "approvals": state["approvals"], "metrics": state["metrics"], "has_output": bool(state["output_path"]),
         "has_cardnews": bool(state.get("cardnews_path")),
+        "formats": format_status(state),
     }
 
 
@@ -269,6 +271,16 @@ def cardnews(run_id: str):
     # 이미지 저장·복사에 인라인 스크립트가 필요하다. 외부 연결은 모두 막는다.
     return HTMLResponse(path.read_text(encoding="utf-8"),
                         headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"})
+
+
+@app.get("/format/{kind}/{run_id}", dependencies=[Depends(check_access)])
+def format_page(kind: str, run_id: str):
+    if kind not in ("short", "blog") or not RUN_ID.match(run_id):
+        raise HTTPException(404, "페이지가 없습니다.")
+    page = render_format_page(kind, read_state(run_id))
+    if page is None:
+        raise HTTPException(404, "아직 만들어지지 않았거나 요청하지 않은 형식입니다.")
+    return HTMLResponse(page, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"})
 
 
 @app.get("/")

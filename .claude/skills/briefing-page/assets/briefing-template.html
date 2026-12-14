@@ -32,6 +32,10 @@
   .cards .card:nth-child(5n+4) { background: #F4DDD6; color: #7A3D2E; }
   .cards .card:nth-child(5n+5) { background: #23303F; color: #fff; }
   a { color: #2F4A66; }
+  sup.ref { font-size: .68rem; line-height: 0; margin-left: .1rem; } sup.ref a { text-decoration: none; font-weight: 700; color: var(--brand); }
+  .toc { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin: .9rem 0 0; font-size: .85rem; }
+  .toc a { color: var(--mute); text-decoration: none; border-bottom: 1px solid var(--line); } .toc a:hover { color: var(--ink); border-color: var(--ink); }
+  h2[id] { scroll-margin-top: 1rem; }
   @media print { body { background: #fff; } .card { box-shadow: none; } }
 </style>
 </head>
@@ -40,29 +44,30 @@
 <header>
 <h1>{{TITLE}}</h1>
 <p class="meta">확인일 {{CHECKED_DATE}}</p>
+<nav class="toc" aria-label="구역 바로가기"><a href="#summary">요약</a><a href="#facts">핵심 사실</a><a href="#review">검수 결과</a><a href="#angles">콘텐츠 각도</a><a href="#cards">카드뉴스 초안</a><a href="#cautions">주의할 점</a><a href="#sources">출처 목록</a></nav>
 </header>
 
-<h2>한 줄 요약</h2>
+<h2 id="summary">한 줄 요약</h2>
 <p class="lead">{{SUMMARY}}</p>
 
-<h2>핵심 사실</h2>
+<h2 id="facts">핵심 사실</h2>
 {{FACTS_HTML}}
 
-<h2>검수 결과</h2>
+<h2 id="review">검수 결과</h2>
 {{REVIEW_HTML}}
 
-<h2>콘텐츠 각도 3가지</h2>
+<h2 id="angles">콘텐츠 각도 3가지</h2>
 {{ANGLES_HTML}}
 
-<h2>카드뉴스 초안</h2>
+<h2 id="cards">카드뉴스 초안</h2>
 <div class="cards">
 {{CARDS_HTML}}
 </div>
 
-<h2>주의할 점</h2>
+<h2 id="cautions">주의할 점</h2>
 {{CAUTIONS_HTML}}
 
-<h2>출처 목록</h2>
+<h2 id="sources">출처 목록</h2>
 {{SOURCES_HTML}}
 </div>
 </body>
