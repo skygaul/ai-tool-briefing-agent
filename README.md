@@ -56,7 +56,15 @@ LMS 「AI 에이전트 3기」 메인 퀘스트 5 제출물입니다.
 
 ![평가 비교표](captures/05b-eval-settings.jpg)
 
-그 밖에 실행 지표(`02a`)와 실행 로그(`02b`), 시나리오별 결과(`05a`), 배포 화면(`06`)이 [captures/](captures)에 있습니다.
+**⑤ 카드뉴스 이미지와 플랫폼별 글.** 승인 2 뒤에 브리핑과 함께 만들어지는 두 번째 페이지입니다. 카드를 PNG로 저장하고(개별·zip), Instagram·Facebook·Threads·X 글을 글자 수와 함께 복사할 수 있습니다.
+
+![카드뉴스 카드](captures/08-cardnews-cards.jpg)
+
+![플랫폼별 글](captures/09-cardnews-posts.jpg)
+
+서비스를 실행하지 않고도 열어 볼 수 있는 예시 파일은 [output/sample-cardnews-notion-ai.html](output/sample-cardnews-notion-ai.html)입니다(저장소를 내려받아 브라우저로 열면 됩니다). 로컬에서 실제 모델로 `--auto-approve` 실행한 결과라 승인 기록은 사람이 아닌 자동이고, 계정 이름은 기본값 `@your_handle`입니다. 같은 주제의 브리핑 예시는 `output/briefing-*.html`에 있습니다.
+
+그 밖에 실행 지표(`02a`)와 실행 로그(`02b`), 시나리오별 결과(`05a`), 배포 화면(`06`), 완료 화면(`07`)이 [captures/](captures)에 있습니다.
 
 ## 심사 항목별로 어디를 보면 되나요
 
