@@ -171,7 +171,7 @@ function render(run) {
   if (run.facts.length) d.append(el("div", { class: "card" }, el("h2", {}, `검증된 사실 ${run.facts.length}개 (원문 인용 일치 확인)`),
     run.facts.map((f) => el("div", { class: "fact" }, el("b", {}, f.id + " "), f.claim,
       el("div", { class: "q" }, "“" + f.quote + "”"),
-      el("div", { class: "note" }, `${f.source_title || ""} · ${f.published ? (f.date_kind === "modified" ? "수정일 " : "발행일 ") + f.published : "발행일 미확인"} · `, el("a", { href: f.source_url, target: "_blank", rel: "noopener noreferrer" }, "원문"))))));
+      el("div", { class: "note" }, `${f.source_title || ""} · ${f.published ? ({ modified: "수정일 ", entry: "항목 날짜(본문 추정) " }[f.date_kind] || "발행일 ") + f.published : "발행일 미확인"} · `, el("a", { href: f.source_url, target: "_blank", rel: "noopener noreferrer" }, "원문"))))));
   if (run.rejected_facts.length) d.append(el("div", { class: "card" }, el("h2", {}, `검증 실패로 제외된 시도 ${run.rejected_facts.length}건`),
     run.rejected_facts.map((r) => el("div", { class: "fact bad" }, r.claim.slice(0, 100), el("div", { class: "note" }, r.reason)))));
 

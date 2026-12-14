@@ -78,7 +78,8 @@ TOOL_SPECS: dict[str, dict] = {
         "description": (
             "fetch_page로 본문을 확인한 사실 하나를 기록한다. quote는 본문에서 그대로 복사한 15~300자 문장이어야 하며, "
             "서버가 원문과 대조해 없으면 거부한다. 거부되면 본문에서 다시 복사해 재시도한다. 같은 인용을 중복 기록하지 않는다. "
-            "발행일은 서버가 페이지에서 추출하므로 적지 않는다. 출력: ok, id."
+            "발행일은 서버가 정하므로 적지 않는다: 페이지 날짜가 있으면 그것을, 없으면 인용문 바로 앞 본문의 날짜 제목(릴리스 노트 항목 날짜)을 항목 날짜(date_kind=entry)로 쓴다. "
+            "그래서 릴리스 노트에서는 날짜 제목이 붙은 항목 안의 문장을 인용하는 것이 좋다. 출력: ok, id, published, date_kind."
         ),
         "parameters": {
             "type": "object",
@@ -160,6 +161,46 @@ def norm_date(value) -> str | None:
     if not (1990 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31):
         return None
     return match.group(0)
+
+
+MONTHS = {m: i for i, names in enumerate(
+    [("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"), ("may",), ("june", "jun"), ("july", "jul"),
+     ("august", "aug"), ("september", "sep", "sept"), ("october", "oct"), ("november", "nov"), ("december", "dec")], 1) for m in names}
+_MON = "|".join(sorted(MONTHS, key=len, reverse=True))
+ENTRY_DATE_PATTERNS = [
+    (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), lambda m: (m[1], m[2], m[3])),
+    (re.compile(rf"\b({_MON})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.IGNORECASE), lambda m: (m[3], MONTHS[m[1].lower()], m[2])),
+    (re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MON})\.?,?\s+(\d{{4}})\b", re.IGNORECASE), lambda m: (m[3], MONTHS[m[2].lower()], m[1])),
+    (re.compile(r"(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일"), lambda m: (m[1], m[2], m[3])),
+]
+ENTRY_DATE_WINDOW = 3000  # 인용문 앞쪽 이 글자 수 안의 날짜만 그 항목의 날짜로 본다
+
+
+def entry_date_before(text: str, quote: str) -> tuple[str, str, int] | None:
+    """페이지 날짜가 없을 때, 인용문 바로 앞의 가장 가까운 본문 날짜를 항목 날짜로 추정한다.
+
+    릴리스 노트·변경 이력 페이지는 항목마다 날짜 제목이 있고 페이지 전체에는 날짜가 없는 경우가 많다.
+    반환: (YYYY-MM-DD, 본문에 적힌 날짜 표기, 인용문까지의 거리). 앞에 날짜가 없거나 너무 멀면 None.
+    """
+    body, q = normalize(text), normalize(quote)
+    start = body.find(q)
+    if start < 0:
+        return None
+    window_start = max(0, start - ENTRY_DATE_WINDOW)
+    # 인용문이 날짜 제목으로 시작하는 경우(예: "December 9, 2026 Connect ...")를 위해 인용문 앞 40자까지 본다.
+    # 이 부분을 빼면 바로 앞 항목의 날짜가 잘못 붙는다.
+    lead = min(len(q), 40)
+    window = body[window_start:start + lead]
+    best = None  # (끝 위치, iso, 표기)
+    for pattern, build in ENTRY_DATE_PATTERNS:
+        for m in pattern.finditer(window):
+            year, month, day = (int(x) for x in build(m))
+            iso = norm_date(f"{year:04d}-{month:02d}-{day:02d}") if 1 <= month <= 12 and 1 <= day <= 31 else None
+            if iso and (best is None or m.end() > best[0]):
+                best = (m.end(), iso, m.group(0))
+    if best is None:
+        return None
+    return best[1], best[2], max(0, (start - window_start) - best[0])
 
 
 class PageParser(HTMLParser):
@@ -539,6 +580,12 @@ class Toolbox:
             return reject("사실은 최대 10개까지 기록합니다.")
 
         meta = self.state["pages"][url]
+        published, date_kind, date_note = meta["published"], meta["date_kind"], ""
+        if not published:  # 페이지 날짜가 없으면 인용문이 속한 항목의 날짜 제목을 찾아 본다
+            found = entry_date_before(text, quote)
+            if found:
+                published, date_kind = found[0], "entry"
+                date_note = f"항목 날짜 추정: 본문의 '{found[1]}' (인용문 앞 {found[2]}자)."
         host = (urllib.parse.urlparse(meta["final_url"]).hostname or "").lower()
         official = any(host == d or host.endswith("." + d) for d in self.preferred_domains) if self.preferred_domains else None
         fact = {
@@ -548,13 +595,13 @@ class Toolbox:
             "source_url": url,
             "source_title": meta["title"],
             "source_author": meta["author"],
-            "published": meta["published"],
-            "date_kind": meta["date_kind"],
+            "published": published,
+            "date_kind": date_kind,
             "retrieved": date.today().isoformat(),
             "page_file": meta["file"],
             "official": official,
             "quote_verified": matched,
-            "notes": notes + (" 지시문 의심 페이지" if meta["injection_suspect"] else ""),
+            "notes": " ".join(x for x in (notes, date_note, "지시문 의심 페이지" if meta["injection_suspect"] else "") if x),
         }
         facts.append(fact)
         out = {"ok": True, "id": fact["id"], "published": fact["published"], "date_kind": fact["date_kind"], "official": official}

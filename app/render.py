@@ -92,7 +92,7 @@ def facts_html(facts: list[dict]) -> str:
     rows = []
     for f in facts:
         date = f["published"] if f.get("published") else "발행일 미확인"
-        kind = "수정일" if f.get("date_kind") == "modified" else ("발행일" if f.get("published") else "")
+        kind = {"modified": "수정일", "entry": "항목 날짜(본문 추정)"}.get(f.get("date_kind"), "발행일" if f.get("published") else "")
         official = {True: '<span class="tag ok">공식 도메인</span>', False: '<span class="tag out">공식 도메인 아님</span>'}.get(f.get("official"), "")
         rows.append(
             f'<div class="fact"><span class="tag">{esc(f["id"])}</span>{official}<p>{esc(f["claim"])}</p>'

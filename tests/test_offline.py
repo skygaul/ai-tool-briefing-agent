@@ -105,6 +105,55 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(ok["ok"])
 
 
+NOTES_HTML = """<html><head><title>Release notes</title></head><body><main>
+<h2>February 3, 2026</h2><p>Older entry: the export button moved to the share menu for every workspace owner today.</p>
+<h2>January 20, 2026</h2><p>Voice mode now supports custom wake words for all paid subscribers on mobile devices.</p>
+<p>Another sentence in the same entry that explains the rollout schedule in more detail for admins.</p>
+</main></body></html>"""
+
+
+class EntryDateTests(unittest.TestCase):
+    def test_nearest_preceding_heading(self):
+        from app.tools import entry_date_before
+        text = extract_page(NOTES_HTML)["text"]
+        found = entry_date_before(text, "Voice mode now supports custom wake words for all paid subscribers on mobile devices.")
+        self.assertEqual(found[0], "2026-01-20")
+        found2 = entry_date_before(text, "Older entry: the export button moved to the share menu for every workspace owner today.")
+        self.assertEqual(found2[0], "2026-02-03")
+
+    def test_formats_and_limits(self):
+        from app.tools import entry_date_before
+        self.assertEqual(entry_date_before("2026년 3월 5일 업데이트\n새 기능이 추가되었습니다 이것은 인용문입니다", "새 기능이 추가되었습니다 이것은 인용문입니다")[0], "2026-03-05")
+        self.assertEqual(entry_date_before("20 Nov 2026 shipped. The quoted sentence lives here.", "The quoted sentence lives here.")[0], "2026-11-20")
+        self.assertIsNone(entry_date_before("No dates here at all. The quoted sentence lives here.", "The quoted sentence lives here."))
+        far = "Jan 2, 2026 " + "x " * 3000 + "The quoted sentence lives here."
+        self.assertIsNone(entry_date_before(far, "The quoted sentence lives here."))  # 너무 멀면 다른 항목으로 본다
+        self.assertIsNone(entry_date_before("Quote after date. Jan 2, 2026", "Quote after date."))  # 날짜가 인용문 뒤에 있으면 쓰지 않는다
+
+    def test_quote_that_starts_with_its_own_date_heading(self):
+        from app.tools import entry_date_before
+        text = "December 10, 2026 Shop designs and merch for everyone. December 9, 2026 Connect your lab results and find care options today."
+        found = entry_date_before(text, "December 9, 2026 Connect your lab results and find care options today.")
+        self.assertEqual(found[0], "2026-12-09")  # 앞 항목(12월 10일)의 날짜로 잘못 붙지 않는다
+        self.assertEqual(entry_date_before(text, "December 10, 2026 Shop designs and merch for everyone.")[0], "2026-12-10")
+
+    def test_record_fact_uses_entry_date(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            state = new_state("t", None, "r")
+            run_dir = tmp / "run"
+            run_dir.mkdir()
+            box = Toolbox(make_settings(tmp), run_dir, state)
+            box._store_page("https://x.com/notes", extract_page(NOTES_HTML) | {"final_url": "https://x.com/notes"}, cached=False)
+            out, _ = box.execute("record_fact", {"claim": "wake words", "source_url": "https://x.com/notes",
+                                                 "quote": "Voice mode now supports custom wake words for all paid subscribers on mobile devices."})
+            self.assertTrue(out["ok"])
+            self.assertEqual((out["published"], out["date_kind"]), ("2026-01-20", "entry"))
+            self.assertIn("항목 날짜 추정", state["facts"][0]["notes"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class AdapterTests(unittest.TestCase):
     def test_schema_conversion(self):
         out = to_gemini_schema({"type": "object", "properties": {"a": {"type": "array", "items": {"type": "string"}}}})
