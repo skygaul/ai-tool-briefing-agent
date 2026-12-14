@@ -162,7 +162,7 @@ def extra_html(state: dict, parsed: dict) -> str:
         else:
             blocks.append('<section class="post"><header><h3>숏폼 대본</h3></header><p class="empty">숏폼 대본이 만들어지지 않았습니다.</p></section>')
     if "blog" in formats:
-        blog = blog_final(parsed["blog_draft"], state["facts"])
+        blog = blog_final(parsed["blog_draft"], state["facts"], state.get("today", ""))
         if blog["markdown"].strip():
             blocks.append(
                 f'<section class="post"><header><h3>블로그 초안</h3>'
@@ -173,7 +173,7 @@ def extra_html(state: dict, parsed: dict) -> str:
             blocks.append('<section class="post"><header><h3>블로그 초안</h3></header><p class="empty">블로그 초안이 만들어지지 않았습니다.</p></section>')
     if not blocks:
         return ""
-    note = "근거 ID는 뺐습니다. 블로그의 각주 번호와 출처 목록은 코드가 근거 사실에서 만들었습니다."
+    note = "근거 ID는 뺐습니다. 블로그의 사진 자리, 출처 목록과 확인일은 코드가 만들었습니다."
     return f'<section aria-label="추가 형식"><h2>숏폼 대본·블로그 초안</h2><p class="hint" style="margin-bottom:12px">{note}</p><div class="long">{"".join(blocks)}</div></section>'
 
 

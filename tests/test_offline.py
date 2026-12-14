@@ -595,9 +595,12 @@ class LongFormatTests(unittest.TestCase):
         body = "".join(f"## 장면 {n}\n대사: {'가' * per} {ref}\n화면: 자막\n" for n in range(1, scenes + 1))
         return "# 숏폼 대본\n제목: 영상 제목\n" + body
 
-    def blog(self, sections=3, per=520, ref="[f1]"):
-        body = "".join(f"## 소제목{n}\n{'나' * per} {ref}\n" for n in range(1, sections + 1))
-        return "# 블로그 초안\n제목: 글 제목\n## 도입\n" + "도" * 100 + "\n" + body + "## 마무리\n" + "끝" * 100 + "\n"
+    def blog(self, sections=3, per=200, ref="[f1]", faq=2, tags=6, summary=3):
+        body = "".join(f"## {n}. 소제목{n}\n{'나' * per} {ref}\n" for n in range(1, sections + 1))
+        qa = "".join(f"Q{n}. 질문{n}입니까?\nA. **핵심 답{n}입니다.** {'보' * 120} [f1]\n" for n in range(1, faq + 1))
+        return ("# 블로그 초안\n제목: 글 제목\n## 서두\n" + "서" * 120 + " **핵심 정답입니다.** [f1]\n" + body
+                + "## 자주 묻는 질문\n" + qa + "## 3줄 요약\n" + "".join(f"{n}. 요약{n}\n" for n in range(1, summary + 1))
+                + "## 태그\n" + " ".join(f"#태그{n}" for n in range(1, tags + 1)) + "\n")
 
     def issues(self, text, formats):
         return draft_issues(self.CARDS + text, self.FACTS, require_posts=False, formats=formats)
@@ -624,11 +627,23 @@ class LongFormatTests(unittest.TestCase):
         self.assertTrue(any("f9" in i["detail"] for i in unknown))
         undated = self.issues(self.blog(ref="[f3]"), ("blog",))
         self.assertTrue(any(i["type"] == "missing_date" for i in undated))
-        link = self.issues(self.blog().replace("끝끝", "https://evil.example 끝끝"), ("blog",))
+        link = self.issues(self.blog().replace("서서", "https://evil.example 서서", 1), ("blog",))
         self.assertTrue(any("링크" in i["detail"] for i in link))
 
+    def test_blog_template_structure_is_checked(self):
+        def details(text):
+            return " ".join(i["detail"] for i in self.issues(text, ("blog",)))
+        self.assertIn("3줄", details(self.blog(summary=2)))
+        self.assertIn("태그", details(self.blog(tags=2)))
+        self.assertIn("자주 묻는 질문", details(self.blog(faq=1)))
+        self.assertIn("소제목", details(self.blog(sections=2)))
+        self.assertIn("굵게", details(self.blog().replace("**핵심 정답입니다.** ", "")))
+        self.assertIn("굵게", details(self.blog().replace("**핵심 답1입니다.**", "핵심 답1입니다.")))
+        self.assertIn("경험", details(self.blog().replace("서서", "직접 써보니 서서", 1)))
+        self.assertIn("인사·예고", details(self.blog().replace("서서", "자세히 알아보겠습니다 서서", 1)))
+
     def test_hype_words_are_flagged(self):
-        found = self.issues(self.blog().replace("끝끝", "완벽하게 끝끝"), ("blog",))
+        found = self.issues(self.blog().replace("서서", "완벽하게 서서", 1), ("blog",))
         self.assertTrue(any(i["type"] == "overclaim" and "완벽" in i["detail"] for i in found))
         found = self.issues(self.short().replace("가가가", "혁신적 가가가", 1), ("short",))
         self.assertTrue(any(i["type"] == "overclaim" for i in found))
@@ -637,23 +652,29 @@ class LongFormatTests(unittest.TestCase):
         found = self.issues("", ("short", "blog"))
         self.assertEqual(sorted(i["where"] for i in found), ["블로그 초안", "숏폼 대본"])
 
-    def test_blog_final_numbers_footnotes_by_first_appearance(self):
+    def test_blog_final_follows_naver_template(self):
         from app.formats import blog_final
-        parsed = parse_draft(self.CARDS + "# 블로그 초안\n제목: T\n## 도입\n처음. [f2]\n## 소제목\n내용 [f1][f2]\n## 마무리\n끝\n")["blog_draft"]
-        final = blog_final(parsed, self.FACTS)
-        self.assertIn("처음.[1]", final["markdown"].replace(" [1]", "[1]"))
-        self.assertIn("내용[2][1]", final["markdown"].replace(" [", "["))
-        self.assertEqual(final["sources"], 2)
-        self.assertNotIn("[f", final["markdown"])
-        self.assertTrue(final["markdown"].rstrip().endswith("2026-12-01"))
+        parsed = parse_draft(self.CARDS + self.blog())["blog_draft"]
+        final = blog_final(parsed, self.FACTS, "2026-12-14")["markdown"]
+        self.assertTrue(final.startswith("[대표 썸네일"))
+        self.assertIn("[글 제목]\n글 제목", final)
+        self.assertIn("1. 소제목1\n(※ 스마트에디터", final)
+        self.assertIn("📸 사진 3 첨부 위치", final)
+        self.assertIn("자주 묻는 질문 (FAQ)", final)
+        self.assertIn("Q2. 질문2입니까?\nA. **핵심 답2입니다.**", final)
+        self.assertIn("💡 최종 3줄 요약\n1. 요약1", final)
+        self.assertIn("정보 확인일: 2026년 12월 14일", final)
+        self.assertIn("도움이 되셨다면", final)
+        self.assertTrue(final.rstrip().endswith("#태그6"))
+        self.assertNotIn("[f", final)
 
-    def test_blog_footnotes_share_number_for_same_source(self):
+    def test_blog_sources_share_one_line_for_same_url(self):
         from app.formats import blog_final
         facts = [dict(self.FACTS[0]), dict(self.FACTS[1], source_url=self.FACTS[0]["source_url"])]
-        parsed = parse_draft(self.CARDS + "# 블로그 초안\n제목: T\n## 도입\n처음. [f1]\n## 소제목\n내용 [f2]\n## 마무리\n끝\n")["blog_draft"]
-        final = blog_final(parsed, facts)
+        draft = self.blog().replace("## 2. 소제목2\n" + "나" * 200 + " [f1]", "## 2. 소제목2\n" + "나" * 200 + " [f2]")
+        final = blog_final(parse_draft(self.CARDS + draft)["blog_draft"], facts, "2026-12-14")
         self.assertEqual(final["sources"], 1)
-        self.assertNotIn("[2]", final["markdown"])
+        self.assertEqual(final["markdown"].count(self.FACTS[0]["source_url"]), 1)
 
     def test_page_shows_only_requested_formats(self):
         state = new_state("토픽", None, "20261214-000000", ("short",))
