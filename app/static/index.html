@@ -91,7 +91,6 @@
 <header>
   <h1>FactBrew</h1>
   <span class="sub">AI·생산성 툴 브리핑 에이전트</span>
-  <span class="sub" id="cfg"></span>
   <span style="flex:1"></span>
   <button type="button" class="guide-btn" id="guideOpen" aria-haspopup="dialog">? 사용법</button>
   <label id="codeBox" class="codebox" hidden>접속 코드 <input id="code" type="password" placeholder="제출 폼에 적힌 코드" autocomplete="off" aria-label="접속 코드"></label>
@@ -108,6 +107,7 @@
     <li><span class="n">5</span><div><b>결과 열기</b><br><span class="d">게시 후 위쪽 버튼 4개(브리핑, 카드뉴스, 숏폼, 블로그)가 켜지고, 새 창에서 열립니다.</span></div></li>
   </ol>
   <div class="tip">카드 이미지를 저장하기 전에 계정 이름을 입력하세요. 서버가 쉬고 있으면 첫 접속이 느릴 수 있습니다.</div>
+  <div class="tip" id="guideLimits" style="margin-top:8px"></div>
   <div class="foot">
     <label><input type="checkbox" id="guideHide"> 다시 보지 않기</label>
     <span class="hint">나중에 위쪽 "사용법"에서 다시 볼 수 있어요</span>
@@ -157,7 +157,7 @@ const STAGE_LABEL = { created: "시작", planned: "계획", plan_approved: "승�
 
 async function loadConfig() {
   const c = await (await fetch("/api/config")).json();
-  $("cfg").textContent = `모델 ${c.model} · 검색·열람 ${c.limits.tool_calls}회 · 재작업 ${c.limits.rework}회 · ${c.limits.seconds}초 · 토큰 ${c.limits.tokens.toLocaleString()}`;
+  $("guideLimits").textContent = `이 서비스의 안전 한도: 모델 ${c.model} · 검색·열람 ${c.limits.tool_calls}회 · 재작업 ${c.limits.rework}회 · ${c.limits.seconds}초 · 토큰 ${c.limits.tokens.toLocaleString()}`;
   if (c.needs_code) { $("codeBox").hidden = false; $("code").value = sessionStorage.getItem("code") || ""; }
 }
 let showStopped = false;
