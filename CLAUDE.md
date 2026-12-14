@@ -10,3 +10,4 @@
 | 2026-12-14 | Harness v2로 처음 구성 | 전체 | - |
 | 2026-12-14 | 날짜 규칙에 항목 날짜(인용문 앞 날짜 제목) 추정 추가, 릴리스 노트는 날짜 제목 아래 문장을 인용하도록 안내 | skills/fact-research, agents/researcher, app/tools.py | 평가 S2: 날짜가 본문 항목 제목에만 있는 페이지에서 사실 전부 published=null |
 | 2026-12-14 | 날짜 없는 사실 라우팅을 문서와 일치(날짜 확인 3개 미만이면 researcher), 날짜 확인 사실 3개 미만이면 보강 조사 후 중단, 작가는 날짜 있는 사실만 받음, 재작업에서도 카드 형식 유지, 카드 0장 초안은 승인 단계로 넘기지 않음 | skills/fact-check-rules, skills/card-news-writing, app/pipeline.py, app/render.py, app/agents.py | 평가 S2: 문서(missing_date→researcher)와 코드(→writer) 불일치로 재작업이 헛돌고 카드 0장 초안이 게시됨 |
+| 2026-12-14 | 브리핑 페이지 템플릿과 서비스 화면을 블루 + 크림 종이 디자인으로 변경(내용·플레이스홀더·클래스 이름은 그대로, 카드 래퍼 `.cards`·머리말 `header`·요약 `.lead` 추가), 접속 코드 입력란을 라벨과 함께 항상 보이게 함 | skills/briefing-page/assets/briefing-template.html, app/static/index.html | 디자인 시안 확정(캔버스), 심사 전 반영 요청 |
