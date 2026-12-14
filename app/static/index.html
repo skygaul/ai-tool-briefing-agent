@@ -22,6 +22,12 @@
   button.primary { background:var(--brand); color:#fff; box-shadow:3px 3px 0 var(--line); }
   button.danger { color:var(--bad); border-color:var(--bad); }
   button:disabled { opacity:.5; cursor:default; }
+  .opts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:4px 0 2px; }
+  .opt { display:flex; align-items:center; gap:8px; margin:0; padding:8px 10px; border:1.5px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; font-size:13px; line-height:1.3; }
+  .opt input { width:16px; height:16px; padding:0; margin:0; flex:none; accent-color:var(--brand); }
+  .opt small { display:block; font-size:11px; color:var(--mute); }
+  .opt:has(input:checked) { border-color:var(--brand); background:var(--soft); }
+  .opt:has(input:focus-visible) { outline:3px solid var(--brand); outline-offset:2px; }
   button.off { background:#D8DEE5; color:#5D6A78; box-shadow:none; border-color:#B9C3CE; }
   .fl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:2px 0 4px; }
   .fl .lb { font-size:12px; color:var(--mute); }
@@ -72,8 +78,11 @@
       <input id="topic" maxlength="120" placeholder="예: Notion AI 최근 업데이트">
       <label>공식 URL (선택)</label>
       <input id="url" maxlength="300" placeholder="https://www.notion.com">
-      <label>추가 형식 (카드뉴스·플랫폼 글은 항상 만듭니다)</label>
-      <div class="row" style="gap:14px"><label style="margin:0"><input type="checkbox" id="fmt-short"> 숏폼 대본</label><label style="margin:0"><input type="checkbox" id="fmt-blog"> 블로그 초안</label></div>
+      <label>추가 형식 <span class="note">(카드뉴스·플랫폼 글은 항상 만듭니다)</span></label>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="fmt-short"><span>숏폼 대본<small>약 45초</small></span></label>
+        <label class="opt"><input type="checkbox" id="fmt-blog"><span>블로그 초안<small>네이버 템플릿</small></span></label>
+      </div>
       <div class="row"><button class="primary" id="start">시작</button></div>
       <div id="err"></div>
     </div>
