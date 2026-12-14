@@ -4,7 +4,7 @@ AI·생산성 툴 주제 하나를 입력하면 공식 자료를 조사해 **출
 
 - 문서: [PRD.md](PRD.md) · [PLAN.md](PLAN.md) · 하네스 구성 기록 [docs/harness-log.md](docs/harness-log.md)
 - 배포 URL: https://ai-tool-briefing-agent.onrender.com (접속 코드 필요. 무료 인스턴스라 첫 요청은 잠에서 깨는 데 수십 초 걸립니다)
-- 현재 상태: CLI와 웹 화면 동작 확인. 평가 세트와 배포는 진행 중입니다(아래 「진행 상황」).
+- 현재 상태: CLI·웹 화면·평가·배포까지 동작 확인(아래 「진행 상황」).
 
 ## 어떻게 동작하나
 
@@ -145,5 +145,5 @@ LLM 어댑터는 `{text, tool_calls, usage}` 공통 형식만 노출하고 모�
 - [x] PRD, 하네스 구성, 도구 3개, 에이전트 루프(상태·재개·종료 조건), 승인 2곳, 로그·지표 화면
 - [x] 오프라인 시험 18개, 실제 주제 1회 CLI 실행과 웹 화면 수동 실행
 - [x] 평가: 시나리오 5개 × 설정 2개 실행, 보고서 [eval/report.md](eval/report.md) (실행: `python -m app.evaluate run`). 개선 전 깨끗한 완료 3/4·인수 기준 4/5 → 개선 후 4/4·5/5. 존재하지 않는 툴은 정상 중단. 실패 사례와 한계는 보고서에 적음
-- [ ] 공개 URL 배포와 배포 후 인수 기준 재확인
+- [x] 공개 URL 배포와 배포 후 인수 기준 재확인: [docs/deploy-check.md](docs/deploy-check.md) (배포 환경 실행 2건: 게시 1, 근거 부족 중단 1)
 - [x] `harness:evolve` 회고 1회: S2 실패(날짜가 본문 항목에만 있는 페이지) → 개선 2건 → 재평가에서 해소. 전후는 git 태그 `before-evolve` / `after-evolve`, 기록은 [docs/harness-log.md](docs/harness-log.md)
