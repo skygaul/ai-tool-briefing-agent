@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -55,6 +56,23 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(page["date_kind"], "published")
         self.assertNotIn("ignore()", page["text"])
         self.assertNotIn("menu", page["text"])
+
+    def test_paragraph_like_elements_do_not_glue_text_together(self):
+        # 문서 사이트는 <span data-as="p">로 문단을 표시한다. 문단 경계를 놓치면 "browser toolAdd"처럼 글자가 이어 붙는다
+        html = ('<html><body><div><span data-as="p"><strong>Agent API: browser tool</strong></span>'
+                '<span data-as="p">Add <code>{"type": "browser"}</code> to tools.</span>'
+                '<dl><dt>Term</dt><dd>Definition text</dd></dl>'
+                '<div role="heading">Heading text</div><span style="display:block">Next block</span></div></body></html>')
+        text = re.sub(r"\n+", "\n", extract_page(html)["text"])  # 문단 사이의 빈 줄 수는 상관없다
+        self.assertIn("Agent API: browser tool\nAdd", text)
+        self.assertNotIn("toolAdd", text)
+        self.assertNotIn("TermDefinition", text)
+        self.assertIn("Definition text\nHeading text\nNext block", text)
+        # 한 문장 안의 인라인 요소는 쪼개지 않는다
+        inline = extract_page('<html><body><p>Auto<span>mation</span> is <b>fast</b>.</p></body></html>')["text"]
+        self.assertEqual(inline, "Automation is fast.")
+        # 문단이 붙지 않으므로 두 문단에 걸친 가짜 인용문은 원문 일치로 통과하지 못한다
+        self.assertFalse(quote_in_text("browser tool Add Agent", text))
 
     def test_no_date_is_none(self):
         page = extract_page("<html><body><p>hello world</p></body></html>")

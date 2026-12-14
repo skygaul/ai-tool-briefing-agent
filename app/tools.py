@@ -175,7 +175,19 @@ PUBLISHED_KEYS = [
 MODIFIED_KEYS = ["article:modified_time", "og:updated_time", "datemodified", "last-modified", "dc.date.modified", "lastmod"]
 AUTHOR_KEYS = ["author", "article:author", "og:site_name", "twitter:site", "application-name"]
 SKIP_TAGS = {"script", "style", "noscript", "svg", "nav", "footer", "aside", "form", "iframe", "template"}
-BLOCK_TAGS = {"p", "div", "section", "article", "li", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "ul", "ol", "pre", "blockquote", "header", "main", "table"}
+BLOCK_TAGS = {"p", "div", "section", "article", "li", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "ul", "ol", "pre", "blockquote", "header", "main", "table",
+              "dl", "dt", "dd", "details", "summary", "figure", "figcaption", "hr", "th", "td", "caption", "address", "fieldset", "legend"}
+VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+# 문서 사이트(Mintlify 등)는 <span data-as="p">처럼 태그 이름이 아닌 속성으로 문단을 표시한다.
+# 이런 요소를 문단으로 보지 않으면 앞뒤 문단의 글자가 공백 없이 이어 붙어 인용문이 원문과 다르게 읽힌다.
+VIRTUAL_BLOCK_AS = {"p", "div", "li", "blockquote", "pre", "h1", "h2", "h3", "h4", "h5", "h6"}
+VIRTUAL_BLOCK_ROLES = {"paragraph", "heading", "listitem", "article"}
+
+
+def is_virtual_block(attrs: dict[str, str]) -> bool:
+    return (attrs.get("data-as", "").lower() in VIRTUAL_BLOCK_AS
+            or attrs.get("role", "").lower() in VIRTUAL_BLOCK_ROLES
+            or bool(re.search(r"display\s*:\s*(block|flex|grid|list-item|table)", attrs.get("style", ""), re.IGNORECASE)))
 
 
 def norm_date(value) -> str | None:
@@ -239,9 +251,15 @@ class PageParser(HTMLParser):
         self._skip = 0
         self._in_title = False
         self._in_jsonld = False
+        self._open: list[tuple[str, bool]] = []  # 블록이 아닌 태그의 열린 목록(태그, 문단으로 취급 여부)
 
     def handle_starttag(self, tag, attrs):
         a = {k: (v or "") for k, v in attrs}
+        if tag not in BLOCK_TAGS and tag not in VOID_TAGS and tag not in SKIP_TAGS:
+            virtual = is_virtual_block(a)
+            self._open.append((tag, virtual))
+            if virtual and self._skip == 0:
+                self.parts.append("\n")
         if tag == "meta":
             key = (a.get("property") or a.get("name") or a.get("itemprop") or a.get("http-equiv") or "").lower()
             if key and a.get("content"):
@@ -258,6 +276,13 @@ class PageParser(HTMLParser):
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
+        for i in range(len(self._open) - 1, -1, -1):  # 닫는 태그와 짝인 가장 가까운 열린 태그를 찾는다(잘못 닫힌 HTML 대비)
+            if self._open[i][0] == tag:
+                virtual = self._open[i][1]
+                del self._open[i:]
+                if virtual and self._skip == 0:
+                    self.parts.append("\n")
+                break
         if tag == "title":
             self._in_title = False
         if tag in SKIP_TAGS and self._skip > 0:
