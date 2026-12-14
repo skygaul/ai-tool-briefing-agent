@@ -171,17 +171,6 @@ function render(run) {
     run.status === "stopped" && run.stage !== "published" ? el("div", { class: "row" }, el("button", { onclick: async () => { try { await api(`/api/runs/${run.run_id}/resume`, { method: "POST" }); traceNext = traceNext; if (!timer) timer = setInterval(refresh, 2000); refresh(); } catch (e) { alert(e.message); } } }, "이어서 실행")) : "",
     formatLine(run), openButtons(run)));
 
-  d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
-    metric("활성 시간(초)", m.active_seconds.toFixed(1)),
-    metric("토큰 입력/출력/사고", `${tk.input.toLocaleString()} / ${tk.output.toLocaleString()} / ${tk.thinking.toLocaleString()}`),
-    metric("비용(USD)", "$" + m.cost_usd.toFixed(4)),
-    metric("LLM 호출(재시도)", `${m.llm_calls} (${m.llm_retries})`),
-    metric("검색·열람·기록", `${m.tool_calls.web_search || 0} · ${m.tool_calls.fetch_page || 0} · ${m.tool_calls.record_fact || 0}`),
-    metric("도구 오류", m.tool_errors),
-    metric("재작업", run.rework_count),
-    metric("검색 크레딧", m.search_credits)),
-    el("div", { class: "note" }, "활성 시간에는 사람이 승인을 기다린 시간이 들어가지 않습니다.")));
-
   if (run.waiting === "plan") d.append(approvalCard(run, "승인 1 · 조사 계획 확인", el("div", {},
     el("div", {}, "검색어: " + run.plan.queries.join(" / ")),
     el("div", {}, "우선 도메인: " + (run.plan.preferred_domains.join(", ") || "(없음)")),
@@ -193,6 +182,17 @@ function render(run) {
       last && last.issues.length ? el("ul", {}, last.issues.map((i) => el("li", {}, `[${i.type}] ${i.where}: ${i.detail}`))) : "",
       el("pre", { class: "draft" }, run.draft))));
   }
+
+  d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
+    metric("활성 시간(초)", m.active_seconds.toFixed(1)),
+    metric("토큰 입력/출력/사고", `${tk.input.toLocaleString()} / ${tk.output.toLocaleString()} / ${tk.thinking.toLocaleString()}`),
+    metric("비용(USD)", "$" + m.cost_usd.toFixed(4)),
+    metric("LLM 호출(재시도)", `${m.llm_calls} (${m.llm_retries})`),
+    metric("검색·열람·기록", `${m.tool_calls.web_search || 0} · ${m.tool_calls.fetch_page || 0} · ${m.tool_calls.record_fact || 0}`),
+    metric("도구 오류", m.tool_errors),
+    metric("재작업", run.rework_count),
+    metric("검색 크레딧", m.search_credits)),
+    el("div", { class: "note" }, "활성 시간에는 사람이 승인을 기다린 시간이 들어가지 않습니다.")));
 
   if (run.facts.length) d.append(el("div", { class: "card" }, el("h2", {}, `검증된 사실 ${run.facts.length}개 (원문 인용 일치 확인)`),
     run.facts.map((f) => el("div", { class: "fact" }, el("b", {}, f.id + " "), f.claim,

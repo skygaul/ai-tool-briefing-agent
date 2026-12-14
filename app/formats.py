@@ -265,7 +265,7 @@ PAGE = """<!DOCTYPE html>
 <title>{title}</title>
 <style>
 body{{margin:0;font:15px/1.7 system-ui,"Malgun Gothic",sans-serif;background:#FBF7EC;color:#26231C}}
-main{{max-width:760px;margin:0 auto;padding:28px 20px}}
+main{{max-width:1520px;margin:0 auto;padding:28px 20px}}
 h1{{font-size:22px;margin:0 0 4px}} .meta{{color:#6b665a;font-size:13px;margin:0 0 14px}}
 .bar{{display:flex;gap:10px;align-items:center;margin:0 0 10px}}
 button{{font:inherit;padding:8px 16px;border-radius:6px;border:none;background:#46698d;color:#fff;cursor:pointer;box-shadow:3px 3px 0 #cfd8e2}}

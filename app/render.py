@@ -20,6 +20,8 @@ POST_LIMITS = {"instagram": 2200, "facebook": 3000, "threads": 500, "x": 280}  #
 HASHTAG_RANGE = (3, 30)  # 인스타그램 해시태그 수(플랫폼 상한 30)
 URL_RE = re.compile(r"https?://[^\s)>\]]+")
 REFS_RE = re.compile(r"(?:\s*\[f\d+\])+")
+FOREIGN_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")  # 일본어 가나, 한자(중국어 포함)
+HANGUL_RE = re.compile(r"[\uac00-\ud7a3]")
 
 
 def esc(text) -> str:
@@ -145,6 +147,11 @@ def final_posts(parsed: dict, facts: list[dict]) -> dict[str, dict]:
 def draft_issues(md: str, facts: list[dict], require_posts: bool = True, formats=()) -> list[dict]:
     """코드가 먼저 확인하는 구조·근거 ID 문제. 판정 JSON의 issues와 같은 형식으로 돌려준다."""
     issues: list[dict] = []
+    foreign = FOREIGN_RE.search(md)
+    if foreign:
+        start = max(0, foreign.start() - 15)
+        issues.append({"where": "초안 전체", "sentence": md[start: foreign.end() + 15].replace("\n", " "), "type": "format",
+                       "detail": "한자·중국어·일본어 글자가 있습니다. 모든 글을 한국어(한글)로 다시 쓰세요.", "route_to": "writer", "source": "code"})
     parsed = parse_draft(md)
     cards = parsed["card_list"]
     by_id = {f["id"]: f for f in facts}

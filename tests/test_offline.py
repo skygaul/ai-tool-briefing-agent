@@ -90,6 +90,13 @@ class ToolTests(unittest.TestCase):
         self.assertFalse(quote_in_text("a b d", "x a b c y"))
         self.assertFalse(quote_in_text("", "abc"))
 
+    def test_record_fact_requires_korean_claim(self):
+        quote = "q" * 20
+        out, _ = self.box.execute("record_fact", {"claim": "这是中文的说明文字", "quote": quote, "source_url": "https://notion.com/r"})
+        self.assertIn("한자", out["error"])
+        out, _ = self.box.execute("record_fact", {"claim": "This is an English sentence.", "quote": quote, "source_url": "https://notion.com/r"})
+        self.assertIn("한국어", out["error"])
+
     def _store(self, url="https://notion.com/r"):
         self.box._store_page(url, extract_page(HTML) | {"final_url": url}, cached=False)
 
@@ -676,16 +683,17 @@ class LongFormatTests(unittest.TestCase):
         self.assertEqual(final["sources"], 1)
         self.assertEqual(final["markdown"].count(self.FACTS[0]["source_url"]), 1)
 
-    def test_page_shows_only_requested_formats(self):
-        state = new_state("토픽", None, "20261214-000000", ("short",))
+    def test_cardnews_page_has_no_long_format_sections(self):
+        state = new_state("토픽", None, "20261214-000000", ("short", "blog"))
         state.update(facts=self.FACTS, draft=self.CARDS + self.short() + self.blog())
         page = render_cardnews(state)
-        self.assertIn('id="post-short"', page)
+        self.assertNotIn('id="post-short"', page)
         self.assertNotIn('id="post-blog"', page)
         self.assertNotIn("{{", page)
-        self.assertNotIn("[f1]", page)
-        state["formats"] = []
-        self.assertNotIn('id="post-short"', render_cardnews(state))
+
+    def test_korean_only_draft_check(self):
+        found = draft_issues(self.CARDS + "\n家", self.FACTS, require_posts=False)
+        self.assertTrue(any("한자" in i["detail"] for i in found))
 
     def test_format_status_for_screen(self):
         from app.formats import format_status

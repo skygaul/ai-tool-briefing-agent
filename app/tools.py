@@ -24,6 +24,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .config import Settings
+from .render import FOREIGN_RE, HANGUL_RE
 
 TAVILY_URL = "https://api.tavily.com/search"
 USER_AGENT = "briefing-agent/0.1 (research bot; contact: see repository README)"
@@ -612,6 +613,10 @@ class Toolbox:
 
         if not claim or not quote or not url:
             return reject("claim, quote, source_url는 모두 필요합니다.")
+        if FOREIGN_RE.search(claim):
+            return reject("claim에 한자·중국어·일본어 글자가 있습니다. 한국어(한글)로만 요약하세요.")
+        if len(claim) >= 12 and not HANGUL_RE.search(claim):
+            return reject("claim은 한국어로 요약해야 합니다. 영어 문장을 그대로 쓰지 말고 한글로 옮기세요(quote는 원문 그대로).")
         if not 15 <= len(quote) <= 300:
             return reject(f"quote는 15~300자여야 합니다(현재 {len(quote)}자). 본문에서 한 문장만 그대로 복사하세요.")
         if url not in self.state["pages"]:

@@ -9,7 +9,6 @@ import urllib.parse
 from pathlib import Path
 
 from .config import ROOT
-from .formats import blog_final, short_final
 from .render import FACT_REF, PLATFORMS, esc, final_posts, parse_draft, primary_source, strip_refs
 
 CARDNEWS_TEMPLATE = ROOT / ".claude" / "skills" / "briefing-page" / "assets" / "cardnews-template.html"
@@ -145,38 +144,6 @@ def posts_html(parsed: dict, facts: list[dict]) -> tuple[str, str]:
     return "\n".join(blocks), note
 
 
-def extra_html(state: dict, parsed: dict) -> str:
-    """요청한 숏폼 대본·블로그 초안을 복사해 쓸 수 있는 절로 만든다. 요청하지 않았거나 초안에 없으면 비워 둔다."""
-    formats = state.get("formats") or []
-    blocks = []
-    if "short" in formats:
-        script = parsed["short_script"]
-        if script["scenes"]:
-            final = short_final(script)
-            rows = max(8, min(24, final["text"].count("\n") + 3))
-            blocks.append(
-                f'<section class="post"><header><h3>숏폼 대본</h3>'
-                f'<span class="count">대사 {final["chars"]:,}자 · 약 {final["seconds"]}초 · 장면 {final["scenes"]}개</span>'
-                f'<button type="button" data-copy="post-short">복사</button></header>'
-                f'<textarea id="post-short" readonly rows="{rows}">{esc(final["text"])}</textarea></section>')
-        else:
-            blocks.append('<section class="post"><header><h3>숏폼 대본</h3></header><p class="empty">숏폼 대본이 만들어지지 않았습니다.</p></section>')
-    if "blog" in formats:
-        blog = blog_final(parsed["blog_draft"], state["facts"], state.get("today", ""))
-        if blog["markdown"].strip():
-            blocks.append(
-                f'<section class="post"><header><h3>블로그 초안</h3>'
-                f'<span class="count">본문 {blog["chars"]:,}자 · 소제목 {blog["sections"]}개 · 출처 {blog["sources"]}곳</span>'
-                f'<button type="button" data-copy="post-blog">마크다운 복사</button></header>'
-                f'<textarea id="post-blog" readonly rows="16">{esc(blog["markdown"])}</textarea></section>')
-        else:
-            blocks.append('<section class="post"><header><h3>블로그 초안</h3></header><p class="empty">블로그 초안이 만들어지지 않았습니다.</p></section>')
-    if not blocks:
-        return ""
-    note = "근거 ID는 뺐습니다. 블로그의 사진 자리, 출처 목록과 확인일은 코드가 만들었습니다."
-    return f'<section aria-label="추가 형식"><h2>숏폼 대본·블로그 초안</h2><p class="hint" style="margin-bottom:12px">{note}</p><div class="long">{"".join(blocks)}</div></section>'
-
-
 def render_cardnews(state: dict, template_path: Path = CARDNEWS_TEMPLATE) -> str:
     template = template_path.read_text(encoding="utf-8")
     parsed = parse_draft(state["draft"])
@@ -193,7 +160,7 @@ def render_cardnews(state: dict, template_path: Path = CARDNEWS_TEMPLATE) -> str
         "CARDS_HTML": "\n".join(cells) if cells else '<p class="empty">카드가 없습니다.</p>',
         "POSTS_HTML": posts,
         "POSTS_NOTE": note or "플랫폼별로 붙여 넣을 글입니다.",
-        "EXTRA_HTML": extra_html(state, parsed),
+        "EXTRA_HTML": "",  # 숏폼 대본·블로그 초안은 별도 창(/format/…)에서 연다
     }
     out = template
     for key, value in values.items():
