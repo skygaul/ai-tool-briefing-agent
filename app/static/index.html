@@ -22,6 +22,14 @@
   button.primary { background:var(--brand); color:#fff; box-shadow:3px 3px 0 var(--line); }
   button.danger { color:var(--bad); border-color:var(--bad); }
   button:disabled { opacity:.5; cursor:default; }
+  button.off { background:#D8DEE5; color:#5D6A78; box-shadow:none; border-color:#B9C3CE; }
+  .fl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:2px 0 4px; }
+  .fl .lb { font-size:12px; color:var(--mute); }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:999px; font-size:12px; border:1px solid var(--line); }
+  .chip i { width:7px; height:7px; border-radius:50%; display:inline-block; }
+  .chip.pending { background:#FAF0D4; color:#5B4310; } .chip.pending i { background:#D19A1F; }
+  .chip.ready { background:#E1F0DC; color:#27500A; } .chip.ready i { background:#4F8F2A; }
+  .chip.missing { background:#F9E2E0; color:#7A1F1F; } .chip.missing i { background:#C0453F; }
   .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
   label { font-size:13px; color:var(--mute); display:block; margin-top:10px; }
   .runs div { padding:9px 6px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
@@ -152,7 +160,7 @@ function render(run) {
     el("div", { class: "steps" }, run.stages.slice(1).map((s) => el("span", { class: "step " + (run.stages.indexOf(s) <= idx ? "done" : (run.stages.indexOf(s) === idx + 1 && run.status !== "stopped" ? "cur" : "")) }, STAGE_LABEL[s]))),
     run.aborted ? el("div", { class: "err", style: "color:var(--bad)" }, run.aborted) : "",
     run.status === "stopped" && run.stage !== "published" ? el("div", { class: "row" }, el("button", { onclick: async () => { try { await api(`/api/runs/${run.run_id}/resume`, { method: "POST" }); traceNext = traceNext; if (!timer) timer = setInterval(refresh, 2000); refresh(); } catch (e) { alert(e.message); } } }, "이어서 실행")) : "",
-    run.has_output ? el("div", { class: "row" }, el("button", { class: "primary", onclick: openResult }, "브리핑 페이지 열기"), run.has_cardnews ? el("button", { class: "primary", onclick: openCardnews }, "카드뉴스 이미지·글 열기") : "") : ""));
+    formatLine(run), openButtons(run)));
 
   d.append(el("div", { class: "card" }, el("h2", {}, "실행 지표"), el("div", { class: "metrics" },
     metric("활성 시간(초)", m.active_seconds.toFixed(1)),
@@ -209,6 +217,22 @@ function approvalCard(run, title, body) {
       el("button", { class: "primary", onclick: () => send("approve") }, "승인"),
       el("button", { onclick: () => send("edit") }, "수정 요청"),
       el("button", { class: "danger", onclick: () => confirm("이 실행을 중단할까요?") && send("quit") }, "중단")));
+}
+const FORMAT_STATE = { pending: "대기 중", ready: "작성됨", missing: "만들어지지 않음" };
+function formatLine(run) {
+  if (!run.formats || !run.formats.length) return "";
+  return el("div", { class: "fl" }, el("span", { class: "lb" }, "추가 형식"),
+    run.formats.map((f) => el("span", { class: "chip " + f.state }, el("i"), `${f.label} · ${FORMAT_STATE[f.state]}`)));
+}
+function openButtons(run) {
+  const make = (label, ready, why, open) => el("button", { class: ready ? "primary" : "off", onclick: ready ? open : () => alert(why) }, label + " ↗");
+  const buttons = [
+    make("브리핑 페이지 열기", run.has_output, "브리핑 페이지는 게시된 뒤에 열 수 있습니다.", openResult),
+    make("카드뉴스 이미지·글 열기", run.has_cardnews, "카드뉴스 페이지는 게시된 뒤에 열 수 있습니다.", openCardnews),
+  ];
+  (run.formats || []).forEach((f) => buttons.push(make(f.label + " 열기", f.state === "ready",
+    f.state === "missing" ? "초안에 이 형식이 없어 열 수 없습니다." : "초안 단계가 끝나면 열 수 있습니다.", () => openPage(`/format/${f.key}/`))));
+  return el("div", { class: "row" }, buttons);
 }
 async function openPage(path) {
   try {

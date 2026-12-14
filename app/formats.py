@@ -202,6 +202,43 @@ def format_status(state: dict) -> list[dict]:
     return out
 
 
+PAGE = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title>
+<style>
+body{{margin:0;font:15px/1.7 system-ui,"Malgun Gothic",sans-serif;background:#FBF7EC;color:#26231C}}
+main{{max-width:760px;margin:0 auto;padding:28px 20px}}
+h1{{font-size:22px;margin:0 0 4px}} .meta{{color:#6b665a;font-size:13px;margin:0 0 14px}}
+.bar{{display:flex;gap:10px;align-items:center;margin:0 0 10px}}
+button{{font:inherit;padding:8px 16px;border-radius:6px;border:none;background:#46698d;color:#fff;cursor:pointer;box-shadow:3px 3px 0 #cfd8e2}}
+textarea{{width:100%;box-sizing:border-box;min-height:{rows}px;font:inherit;line-height:1.75;border:1.5px solid #ddd5c0;border-radius:8px;padding:14px;background:#fff;color:inherit;resize:vertical}}
+#s{{font-size:13px;color:#3b6d11}}
+</style></head><body><main>
+<h1>{heading}</h1><p class="meta">{topic} · {summary}</p>
+<div class="bar"><button id="c" type="button">복사</button><span id="s" role="status"></span></div>
+<textarea id="t" readonly>{text}</textarea>
+<p class="meta">근거 ID는 뺐습니다.{extra}</p>
+</main><script>
+(function(){{var b=document.getElementById("c"),t=document.getElementById("t"),s=document.getElementById("s");
+function done(){{s.textContent="복사했습니다.";}}
+function fb(){{t.focus();t.select();try{{document.execCommand("copy")&&done();}}catch(e){{s.textContent="복사하지 못했습니다. 글을 직접 선택해 복사하세요.";}}}}
+b.addEventListener("click",function(){{if(navigator.clipboard&&navigator.clipboard.writeText){{navigator.clipboard.writeText(t.value).then(done,fb);}}else{{fb();}}}});}})();
+</script></body></html>
+"""
+
+
+def render_format_page(kind: str, state: dict) -> str | None:
+    """숏폼 대본·블로그 초안을 따로 열어 복사하는 페이지. 요청하지 않았거나 아직 없으면 None."""
+    import html
+    item = next((i for i in format_status(state) if i["key"] == kind and i["state"] == "ready"), None)
+    if not item:
+        return None
+    extra = " 각주 번호와 출처 목록은 코드가 근거 사실에서 만들었습니다." if kind == "blog" else ""
+    return PAGE.format(title=html.escape(f"{state['topic']} {item['label']}"), heading=html.escape(item["label"]),
+                       topic=html.escape(state["topic"]), summary=html.escape(item["summary"]), text=html.escape(item["text"]),
+                       rows=360 if kind == "blog" else 300, extra=extra)
+
+
 # ---------------------------------------------------------------- 공통 진입점
 def format_issues(parsed: dict, facts: list[dict], by_id: dict, missing_date_route: str, formats) -> list[dict]:
     issues: list[dict] = []

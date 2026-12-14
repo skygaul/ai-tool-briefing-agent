@@ -679,6 +679,18 @@ class LongFormatTests(unittest.TestCase):
         state["formats"] = []
         self.assertEqual(format_status(state), [])
 
+    def test_format_page_renders_only_ready_requested_format(self):
+        from app.formats import render_format_page
+        state = new_state("토픽 <b>", None, "20261214-000000", ("short",))
+        state.update(facts=self.FACTS, draft=self.CARDS + self.short() + self.blog())
+        page = render_format_page("short", state)
+        self.assertIn("숏폼 대본", page)
+        self.assertNotIn("<b>", page)  # 주제 속 태그가 이스케이프된다
+        self.assertNotIn("[f1]", page)
+        self.assertIsNone(render_format_page("blog", state))  # 요청하지 않은 형식
+        state["draft"] = ""
+        self.assertIsNone(render_format_page("short", state))  # 아직 초안 전
+
     def test_writer_prompt_includes_only_requested_skills(self):
         base = system_prompt("writer", "2026-12-14")
         both = system_prompt("writer", "2026-12-14", formats=("short", "blog"))
