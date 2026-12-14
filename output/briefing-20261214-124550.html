@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perplexity 최근 업데이트 브리핑</title>
+<style>
+  body { font-family: system-ui, "Malgun Gothic", sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; line-height: 1.65; color: #1f2933; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid #d5dbe1; padding-bottom: .3rem; }
+  .meta { color: #52606d; font-size: .9rem; }
+  .fact, .angle, .card { border: 1px solid #d5dbe1; border-radius: 8px; padding: .8rem 1rem; margin: .7rem 0; }
+  .quote { color: #52606d; border-left: 3px solid #bcccdc; padding-left: .7rem; margin: .4rem 0; font-size: .92rem; }
+  .tag { display: inline-block; font-size: .75rem; padding: 0 .5rem; border-radius: 99px; background: #e4e7eb; margin-right: .3rem; }
+  .ok { background: #d6f5e3; } .out { background: #fde2e2; }
+  a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+<h1>Perplexity 최근 업데이트 브리핑</h1>
+<p class="meta">확인일 2026-12-14</p>
+
+<h2>한 줄 요약</h2>
+<p>Perplexity 최근 업데이트: 출처 1곳에서 검증된 사실 5개를 모았습니다. 선택한 각도: 미정</p>
+
+<h2>핵심 사실</h2>
+<div class="fact"><span class="tag">f1</span><span class="tag ok">공식 도메인</span><p>The Agent API and the Orchestrator API now support openai/gpt-6.3-astra, featuring a 1,000,000-token context window on the Orchestrator API and returning up to 128,000 output tokens.</p><div class="quote">The Agent API and the Orchestrator API now support openai/gpt-6.3-astra. On the Orchestrator API, it has a 1,000,000-token context window and returns up to 128,000 output tokens.</div><div class="meta"><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 수정일 2026-12-13</div></div>
+<div class="fact"><span class="tag">f2</span><span class="tag ok">공식 도메인</span><p>OpenAI sunsetted GPT-5, GPT-5 mini, and GPT-5 nano on December 11, 2026, causing them to be removed from Perplexity&#x27;s Orchestrator API model list and pricing calculator.</p><div class="quote">OpenAI sunsets GPT-5 on December 11, 2026. See OpenAI deprecations. The Orchestrator API model list and the pricing calculator do not include openai/gpt-5.</div><div class="meta"><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 수정일 2026-12-13</div></div>
+<div class="fact"><span class="tag">f3</span><span class="tag ok">공식 도메인</span><p>The Agent API now supports a browser tool by adding `{&quot;type&quot;: &quot;browser&quot;}` to tools, enabling the model to open pages, read them, click, type, take screenshots, and download files.</p><div class="quote">Agent API: browser toolAdd {&quot;type&quot;: &quot;browser&quot;} to tools to give the model a web browser. The model opens pages, reads them, clicks, types, takes screenshots, and downloads files.</div><div class="meta"><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 수정일 2026-12-13</div></div>
+<div class="fact"><span class="tag">f4</span><span class="tag ok">공식 도메인</span><p>Anthropic Claude Opus 4.5 and Claude Sonnet 4.5 are deprecated and scheduled to sunset on January 22, 2027, on both the Agent API and the Orchestrator API.</p><div class="quote">anthropic/claude-opus-4-5 and anthropic/claude-sonnet-4-5 are deprecated. They sunset on January 22, 2027. From that date, these models are not available on the Agent API or the Orchestrator API.</div><div class="meta"><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 수정일 2026-12-13</div></div>
+<div class="fact"><span class="tag">f5</span><span class="tag ok">공식 도메인</span><p>The high effort level on Perplexity now uses Code Mode (version high@2026-12-01.0) by default, including sandbox capabilities without requiring explicit programmatic tool calling.</p><div class="quote">The high effort level now selects high@2026-12-01.0. This version turns on Code Mode, and the response can have program and program_output items. It is not necessary to add programmatic_tool_calling to your request.</div><div class="meta"><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 수정일 2026-12-13</div></div>
+
+<h2>검수 결과</h2>
+<p>사실 기록 시도 5건 중 원문 인용 검증을 통과해 쓰인 사실은 <strong>5건</strong>, 검증 실패로 제외된 시도는 0건입니다. 초안 재작업은 0회 했습니다.</p>
+<p>최종 검수 판정: <strong>통과</strong> (검수 1회)</p>
+
+<h2>콘텐츠 각도 3가지</h2>
+<div class="angle">1. API 신규 모델 및 브라우저 도구 추가<br>- 한 줄 요약: 퍼플렉시티 API에 고성능 모델과 웹 브라우저 도구가 추가되었습니다.<br>- 쓸 만한 이유: 개발자가 API를 통해 더 긴 문맥 처리와 웹 브라우징 기능을 활용할 수 있는 방법을 알 수 있습니다.<br>- 근거 사실 ID: <a href="#src-f1">[f1]</a>, <a href="#src-f3">[f3]</a><br>- 어울리는 형식: 카드뉴스<br>- 근거 충분도: 충분</div>
+<div class="angle">2. 주요 모델 지원 종료 및 예정 일정<br>- 한 줄 요약: 퍼플렉시티 API에서 구형 모델의 지원이 종료되었거나 종료될 예정입니다.<br>- 쓸 만한 이유: 기존에 특정 모델을 사용하던 개발자가 API 연동 오류를 방지하고 일정을 미리 확인하는 데 도움이 됩니다.<br>- 근거 사실 ID: <a href="#src-f2">[f2]</a>, <a href="#src-f4">[f4]</a><br>- 어울리는 형식: 카드뉴스<br>- 근거 충분도: 충분</div>
+<div class="angle">3. 고도화된 추론 수준과 코드 모드 기본 적용<br>- 한 줄 요약: 퍼플렉시티의 고도화된 추론 수준에서 코드 모드가 기본으로 작동합니다.<br>- 쓸 만한 이유: 별도의 도구 추가 없이 샌드박스 기능을 활용할 수 있는 변경 사항을 파악할 수 있습니다.<br>- 근거 사실 ID: <a href="#src-f5">[f5]</a><br>- 어울리는 형식: 카드뉴스<br>- 근거 충분도: 보통</div>
+<div class="angle">선택한 각도: 1. API 신규 모델 및 브라우저 도구 추가<br>이유: 개발자에게 유용한 신규 모델 지원과 브라우저 도구 추가 등 가장 실용적인 기능 변경 사항을 명확한 근거를 바탕으로 풍부하게 전달할 수 있기 때문입니다.</div>
+
+<h2>카드뉴스 초안</h2>
+<div class="card"><span class="tag">카드 1</span><strong>퍼플렉시티 API 업데이트 요약</strong><p>에이전트 및 오케스트레이터 API에 새로운 모델과 브라우저 도구가 추가되었습니다. <a href="#src-f1">[f1]</a><a href="#src-f3">[f3]</a></p></div>
+<div class="card"><span class="tag">카드 2</span><strong>새롭게 지원되는 OpenAI 모델</strong><p>Agent API와 Orchestrator API가 openai/gpt-6.3-astra 모델을 지원합니다. <a href="#src-f1">[f1]</a></p></div>
+<div class="card"><span class="tag">카드 3</span><strong>100만 토큰 컨텍스트 지원</strong><p>Orchestrator API에서는 1,000,000토큰의 컨텍스트 윈도우와 최대 128,000개의 출력 토큰을 제공합니다. <a href="#src-f1">[f1]</a></p></div>
+<div class="card"><span class="tag">카드 4</span><strong>Agent API 브라우저 도구 추가</strong><p>도구 설정에 `{&quot;type&quot;: &quot;browser&quot;}`를 추가해 모델이 웹페이지를 열고 읽는 등의 작업을 수행할 수 있습니다. <a href="#src-f3">[f3]</a></p></div>
+<div class="card"><span class="tag">카드 5</span><strong>주의할 모델 지원 종료 일정</strong><p>OpenAI GPT-5 계열은 이미 지원이 종료되었으며, 클로드 일부 모델은 2027년 1월 22일에 종료될 예정입니다. <a href="#src-f2">[f2]</a><a href="#src-f4">[f4]</a></p></div>
+<div class="card"><span class="tag">카드 6</span><strong>개발 시 참고 사항</strong><p>공식 문서 변경 사항을 확인하여 사용 중인 API 모델과 도구 설정을 점검하시기 바랍니다. <a href="#src-f1">[f1]</a><a href="#src-f3">[f3]</a></p></div>
+
+<h2>주의할 점</h2>
+<ul><li>작가가 근거 부족으로 쓰지 못한 내용: - f2의 OpenAI GPT-5 계열 지원 종료, f4의 클로드 모델 지원 종료 일정, f5의 코드 모드 기본 적용 내용은 선택한 각도의 초안 흐름과 직접적으로 연결되지 않아 이번 카드뉴스 장수 구성에서 제외되었습니다.</li></ul>
+
+<h2>출처 목록</h2>
+<ol><li id="src-f1"><span class="tag">f1</span><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 2026-12-13 · 확인일 2026-12-14</li><li id="src-f2"><span class="tag">f2</span><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 2026-12-13 · 확인일 2026-12-14</li><li id="src-f3"><span class="tag">f3</span><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 2026-12-13 · 확인일 2026-12-14</li><li id="src-f4"><span class="tag">f4</span><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 2026-12-13 · 확인일 2026-12-14</li><li id="src-f5"><span class="tag">f5</span><a href="https://docs.perplexity.ai/docs/resources/changelog" rel="noopener noreferrer">Changelog - Perplexity</a> · 2026-12-13 · 확인일 2026-12-14</li></ol>
+</body>
+</html>

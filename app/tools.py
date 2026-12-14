@@ -530,7 +530,8 @@ class Toolbox:
             meta = self.state["pages"][url]
             text = (self.run_dir / "pages" / meta["file"]).read_text(encoding="utf-8")
             self._page_text[url] = text
-        if not quote_in_text(quote, text):
+        matched = quote_in_text(quote, text)
+        if not matched and self.settings.verify_quotes:
             return reject("quote가 원문에서 발견되지 않았습니다. fetch_page 결과의 text에서 문장을 글자 그대로 복사해 다시 기록하세요.")
         if any(normalize(f["quote"]) == quote for f in facts):
             return reject("이미 기록한 인용입니다. 다른 사실을 찾으세요.")
@@ -552,7 +553,7 @@ class Toolbox:
             "retrieved": date.today().isoformat(),
             "page_file": meta["file"],
             "official": official,
-            "quote_verified": True,
+            "quote_verified": matched,
             "notes": notes + (" 지시문 의심 페이지" if meta["injection_suspect"] else ""),
         }
         facts.append(fact)

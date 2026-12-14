@@ -52,6 +52,7 @@ class Settings:
     price_in_per_m: float    # 100만 토큰당 입력 단가(USD). 무료 티어는 0
     price_out_per_m: float   # 100만 토큰당 출력(사고 포함) 단가(USD)
     tool_cache: bool         # 평가 재현성: 검색·페이지 결과 캐시 고정
+    verify_quotes: bool = True  # False면 record_fact가 원문 대조 없이 기록(평가용 비교 설정)
 
     def model_for(self, role: str) -> str:
         return {"researcher": self.model_researcher, "writer": self.model_writer, "checker": self.model_checker}[role]
@@ -77,4 +78,5 @@ def get_settings() -> Settings:
         price_in_per_m=_float("PRICE_IN_PER_M", 0.0),
         price_out_per_m=_float("PRICE_OUT_PER_M", 0.0),
         tool_cache=os.environ.get("TOOL_CACHE", "0") == "1",
+        verify_quotes=os.environ.get("VERIFY_QUOTES", "1") != "0",
     )

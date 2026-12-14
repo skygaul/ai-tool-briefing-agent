@@ -273,6 +273,24 @@ class RenderAndPipelineTests(unittest.TestCase):
         self.assertEqual(run.execute(), 1)
         self.assertIn("토큰 상한", run.state["aborted"])
 
+    def test_verification_off_records_unmatched_and_eval_catches_it(self):
+        from app.evaluate import failure_rows, measure, outcome_ok
+        settings = make_settings(self.tmp, verify_quotes=False)
+
+        class LyingLLM(FakeLLM):
+            pass
+        run = Run.create(settings, LyingLLM([{"issues": []}]), "Notion AI", auto_approve=True, quiet=True)
+        run.toolbox._web_search = lambda args: {"results": []}
+        run.toolbox._fetch_page = lambda args: run.toolbox._store_page(args["url"], extract_page(HTML) | {"final_url": args["url"]}, cached=False)
+        run.execute()
+        result = measure(run.state, run.run_dir)
+        # 검증을 끄면 가짜 인용도 기록되지만, 평가기는 원문과 다시 대조해 불일치를 잡아낸다
+        self.assertGreater(result["facts"], result["quote_match"])
+        self.assertTrue(any("원문에 없는 인용" in row[3] for row in failure_rows([{**result, "scenario": "S", "setting": "B", "expect": "complete"}])))
+        self.assertTrue(outcome_ok("complete", result) or not result["published"])
+        self.assertTrue(outcome_ok("abort", {"published": False, "aborted": "근거 부족"}))
+        self.assertFalse(outcome_ok("abort", {"published": True, "aborted": None}))
+
     def test_parse_json_fenced(self):
         self.assertEqual(parse_json('```json\n{"a": 1}\n```'), {"a": 1})
 
