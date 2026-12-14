@@ -14,7 +14,7 @@ LMS 「AI 에이전트 3기」 메인 퀘스트 5 제출물입니다.
 | 배포 후 확인 | [docs/deploy-check.md](docs/deploy-check.md) |
 | 하네스 사용 기록 | [docs/harness-log.md](docs/harness-log.md) |
 
-## 심사자 분들께: 3분 체험 안내
+## 3분 체험 안내
 
 배포 서비스를 직접 실행해 보시는 순서입니다. 한 번 실행하는 데 15~30초 걸리고, 중간에 승인 화면이 두 번 나옵니다.
 
