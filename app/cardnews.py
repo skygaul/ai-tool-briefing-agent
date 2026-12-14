@@ -106,7 +106,6 @@ def card_html(spec: dict, state: dict) -> str:
                 f'{top_html(spec, today)}<div class="push"><div class="k">YOUR TURN</div>{head()}{body}'
                 '<div class="ft"><span>저장해서 나중에 보기</span><span><strong class="handle">@your_handle</strong> 팔로우</span></div></div></div></article>')
     # 사실 카드: 원문 인용은 이미지에 넣지 않는다(글이 너무 빽빽해짐). 출처·날짜 칩만 남기고, 원문 인용은 브리핑 페이지에 있다.
-    label = "원문 대조 완료" if spec["quote"] else "정리"
     chip = ""
     if spec["quote"]:
         chip_date = f' · {esc(spec["date_kind"])} {esc(spec["date"])}' if spec["date"] else ""
@@ -114,7 +113,7 @@ def card_html(spec: dict, state: dict) -> str:
     fbody = f'<p class="clamp clamp7">{esc(spec["body"])}</p><div class="rule"></div>' if spec["body"] else ""
     back = "<span>← 이전</span>"
     return (f'<article class="card a fact" data-kind="fact"><div class="bg"></div><div class="in">{top_html(spec, today)}'
-            f'<div class="push grow" style="margin-top:calc(var(--u)*9)"><div class="k">FACT {spec["n"] - 1:02d}<span>{label}</span></div>{head(1.0)}{fbody}'
+            f'<div class="push grow" style="margin-top:calc(var(--u)*9)"><div class="k">FACT {spec["n"] - 1:02d}</div>{head(1.0)}{fbody}'
             f'<div style="margin-top:auto">{chip}</div>'
             f'<div class="ft">{back}{nxt}</div></div></div></article>')
 
