@@ -13,7 +13,8 @@ from .config import ROOT
 
 TEMPLATE_PATH = ROOT / ".claude" / "skills" / "briefing-page" / "assets" / "briefing-template.html"
 FACT_REF = re.compile(r"\[(f\d+)\]")
-SECTION_KEYS = {"angles": "각도", "selection": "선택한 각도", "cards": "카드뉴스", "posts": "플랫폼", "skipped": "쓰지 못한"}
+SECTION_KEYS = {"angles": "각도", "selection": "선택한 각도", "cards": "카드뉴스", "posts": "플랫폼", "skipped": "쓰지 못한",
+                "short": "숏폼", "blog": "블로그"}
 PLATFORMS = [("instagram", "Instagram"), ("facebook", "Facebook"), ("threads", "Threads"), ("x", "X")]
 POST_LIMITS = {"instagram": 2200, "facebook": 3000, "threads": 500, "x": 280}  # 각 플랫폼의 글자 수 한도(X는 가중치 기준)
 HASHTAG_RANGE = (3, 30)  # 인스타그램 해시태그 수(플랫폼 상한 30)
@@ -65,6 +66,9 @@ def parse_draft(md: str) -> dict:
         })
     sections["card_list"] = cards
     sections["post_map"] = parse_posts(sections["posts"])
+    from .formats import parse_blog, parse_short  # formats가 render를 가져오므로 순환을 피하려고 여기서 가져온다
+    sections["short_script"] = parse_short(sections["short"])
+    sections["blog_draft"] = parse_blog(sections["blog"])
     return sections
 
 
@@ -138,7 +142,7 @@ def final_posts(parsed: dict, facts: list[dict]) -> dict[str, dict]:
     return out
 
 
-def draft_issues(md: str, facts: list[dict], require_posts: bool = True) -> list[dict]:
+def draft_issues(md: str, facts: list[dict], require_posts: bool = True, formats=()) -> list[dict]:
     """코드가 먼저 확인하는 구조·근거 ID 문제. 판정 JSON의 issues와 같은 형식으로 돌려준다."""
     issues: list[dict] = []
     parsed = parse_draft(md)
@@ -170,6 +174,9 @@ def draft_issues(md: str, facts: list[dict], require_posts: bool = True) -> list
                        "detail": "`## 카드 N` 형식의 카드를 찾지 못했습니다.", "route_to": "writer", "source": "code"})
     if require_posts and cards:
         issues.extend(post_issues(parsed, facts, by_id, missing_date_route))
+    if formats and cards:
+        from .formats import format_issues
+        issues.extend(format_issues(parsed, facts, by_id, missing_date_route, formats))
     return issues
 
 

@@ -19,6 +19,7 @@ from .agents import planner_prompt, system_prompt
 from .config import Settings
 from .llm import LLM, LLMError, assistant_msg, tool_msg, user_msg
 from .cardnews import render_cardnews
+from .formats import FORMAT_LABELS
 from .render import draft_issues, parse_draft, render_briefing
 from .tools import Toolbox, write_atomic
 
@@ -51,9 +52,9 @@ def clip(value, n=90) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-def new_state(topic: str, url: str | None, run_id: str) -> dict:
+def new_state(topic: str, url: str | None, run_id: str, formats=()) -> dict:
     return {
-        "run_id": run_id, "topic": topic, "url": url, "today": date.today().isoformat(),
+        "run_id": run_id, "topic": topic, "url": url, "formats": list(formats), "today": date.today().isoformat(),
         "created": datetime.now().isoformat(timespec="seconds"), "stage": "created",
         "plan": None, "facts": [], "rejected_facts": [], "pages": {},
         "draft": "", "verdicts": [], "rework_count": 0, "user_edits": [],
@@ -81,7 +82,7 @@ class Run:
 
     # ------------------------------------------------------------ 생성·로드
     @classmethod
-    def create(cls, settings: Settings, llm: LLM, topic: str, url: str | None = None, **kwargs) -> "Run":
+    def create(cls, settings: Settings, llm: LLM, topic: str, url: str | None = None, formats=(), **kwargs) -> "Run":
         moment = datetime.now()
         while True:  # 같은 초에 만든 다른 실행의 폴더를 덮어쓰지 않도록, 이미 있으면 다음 초로 넘긴다
             run_id = moment.strftime("%Y%m%d-%H%M%S")
@@ -91,7 +92,7 @@ class Run:
                 break
             except FileExistsError:
                 moment += timedelta(seconds=1)
-        run = cls(settings, llm, run_dir, new_state(topic, url, run_id), **kwargs)
+        run = cls(settings, llm, run_dir, new_state(topic, url, run_id, formats), **kwargs)
         run.save()
         return run
 
@@ -315,6 +316,7 @@ class Run:
             self.ensure_usable_facts()
         self.phase = "write" if not rework else "rework"
         s = self.state
+        formats = tuple(s.get("formats") or ())
         self.say("\n[3] 각도와 카드뉴스 초안 작성" if not rework else f"  → 초안 수정 ({len(rework)}건 반영)")
         prompt = f"주제: {s['topic']}\n\n사실 목록(JSON):\n{json.dumps(self.fact_view(usable_only=True), ensure_ascii=False, indent=1)}\n"
         if rework:
@@ -322,12 +324,14 @@ class Run:
                        "지적된 문장만 고치고 전체 초안을 다시 출력하세요.")
         else:
             prompt += "\n각도 3가지, 카드뉴스 초안, 플랫폼 글(Instagram, Facebook, Threads, X)을 쓰세요."
-        system = system_prompt("writer", s["today"])
+            if formats:
+                prompt += " " + " ".join(f"{FORMAT_LABELS[f]}도 쓰세요." for f in formats)
+        system = system_prompt("writer", s["today"], formats=formats)
         response = self.call_llm("writer", system, [user_msg(prompt)])
         draft = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", response.text.strip())
         if not parse_draft(draft)["card_list"]:  # 카드가 하나도 파싱되지 않으면 형식을 잃은 것이므로 한 번 다시 요청한다
             retry = self.call_llm("writer", system, [user_msg(prompt + "\n\n지정된 구성(# 각도 3가지 → # 선택한 각도와 이유 → # 카드뉴스 초안 → # 플랫폼 글 → # 쓰지 못한 내용)과 "
-                                                                    "`## 카드 N` + `제목:` + `강조:` + `본문:` 형식과 `# 플랫폼 글`의 네 블록을 반드시 지키세요. 근거가 부족한 문장은 빼되 카드는 5장 이상 유지하세요.")])
+                                                                    "`## 카드 N` + `제목:` + `강조:` + `본문:` 형식과 `# 플랫폼 글`의 네 블록" + "".join(f"과 `# {FORMAT_LABELS[f]}`" for f in formats) + "을 반드시 지키세요. 근거가 부족한 문장은 빼되 카드는 5장 이상 유지하세요.")])
             draft = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", retry.text.strip())
         s["draft"] = draft
         self.set_stage("drafted" if not rework else s["stage"])
@@ -336,11 +340,11 @@ class Run:
     def check(self) -> dict:
         self.phase = "check"
         s = self.state
-        pre = draft_issues(s["draft"], s["facts"])
+        pre = draft_issues(s["draft"], s["facts"], formats=tuple(s.get("formats") or ()))
         round_no = len(s["verdicts"]) + 1
         prompt = (f"판정 회차: {round_no}\n\n사실 목록(JSON):\n{json.dumps(self.fact_view(), ensure_ascii=False, indent=1)}\n\n"
                   f"초안:\n{s['draft']}\n\n코드가 미리 찾은 문제(JSON):\n{json.dumps(pre, ensure_ascii=False, indent=1)}\n")
-        system = system_prompt("checker", s["today"])
+        system = system_prompt("checker", s["today"], formats=tuple(s.get("formats") or ()))
         response = self.call_llm("checker", system, [user_msg(prompt)], json_mode=True)
         try:
             raw = parse_json(response.text)
