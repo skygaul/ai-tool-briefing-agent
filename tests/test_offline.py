@@ -345,6 +345,14 @@ class RenderAndPipelineTests(unittest.TestCase):
         for key in ("instagram", "facebook", "threads", "x"):
             self.assertIn(f'id="post-{key}"', page)
 
+    def test_cover_without_own_fact_shows_primary_source(self):
+        state = new_state("Notion AI", None, "20261214-000000")
+        state["draft"], state["facts"] = GOOD_DRAFT.replace("본문: 내용 1 [f2]", "본문: 내용 1"), self.facts
+        cover = card_specs(state)[0]
+        self.assertEqual(cover["host"], "")  # 표지 자체에는 근거 ID가 없다
+        page = render_cardnews(state)
+        self.assertIn("<b>SOURCE</b>notion.com", page)  # 그래도 대표 출처를 보여 준다
+
     def test_cardnews_escapes_text_and_skips_unmatched_highlight(self):
         state = new_state("<img src=x onerror=alert(1)>", None, "20261214-000000")
         evil = GOOD_DRAFT.replace("제목: 카드 제목 2\n강조: 제목", "제목: <b>굵게</b> 제목\n강조: 없는말")

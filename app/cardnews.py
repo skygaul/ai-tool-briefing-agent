@@ -9,7 +9,7 @@ import urllib.parse
 from pathlib import Path
 
 from .config import ROOT
-from .render import FACT_REF, PLATFORMS, esc, final_posts, parse_draft, strip_refs
+from .render import FACT_REF, PLATFORMS, esc, final_posts, parse_draft, primary_source, strip_refs
 
 CARDNEWS_TEMPLATE = ROOT / ".claude" / "skills" / "briefing-page" / "assets" / "cardnews-template.html"
 QUOTE_MAX = 120  # 이미지에 넣을 원문 인용의 최대 글자 수(넘으면 앞부분만 보이고 "원문 일부"로 표시)
@@ -56,6 +56,7 @@ def card_specs(state: dict) -> list[dict]:
     cards = parsed["card_list"]
     by_id = {f["id"]: f for f in state["facts"]}
     total = len(cards)
+    fallback_source = host_of(primary_source(parsed, state["facts"]))  # 근거가 없는 표지에도 대표 출처를 보여 준다
     specs = []
     for index, card in enumerate(cards):
         kind = "cover" if index == 0 else "closing" if index == total - 1 else "fact"
@@ -67,7 +68,7 @@ def card_specs(state: dict) -> list[dict]:
             "title": strip_refs(card["title"]), "highlight": card["highlight"],
             "body": strip_refs(card["body"]),
             "quote": quote, "quote_cut": cut,
-            "host": host_of(first["source_url"]) if first else "",
+            "host": host_of(first["source_url"]) if first else "", "fallback_source": fallback_source,
             "source_title": (first.get("source_title") or "") if first else "",
             "date": first["published"] if first and first.get("published") else "",
             "date_kind": DATE_KIND.get(first.get("date_kind"), "발행일") if first else "",
@@ -93,10 +94,11 @@ def card_html(spec: dict, state: dict) -> str:
     body = f'<p class="clamp clamp3">{esc(spec["body"])}</p>' if spec["body"] else ""
     nxt = f'<span><b>NEXT →</b><strong>{esc(spec["next_label"])}</strong></span>' if spec["next_label"] else "<span></span>"
     if spec["kind"] == "cover":
-        source = esc(spec["source_title"] or spec["host"])[:60]
+        source = esc(spec["source_title"] or spec["host"] or spec["fallback_source"])[:60]
+        src_line = f'<div class="src"><b>SOURCE</b>{source}</div>' if source else ""
         return (f'<article class="card a" data-kind="cover"><div class="bg"></div>'
                 '<div class="win"><i></i><u></u><u></u><u></u></div><div class="scrim"></div><div class="in">'
-                f'{top_html(spec, today)}<div class="src"><b>SOURCE</b>{source}</div>'
+                f'{top_html(spec, today)}{src_line}'
                 f'<div class="push"><div class="k">{esc(state["today"])}<span>{esc(state["topic"][:40])}</span></div>'
                 f'{head()}{body}<div class="ft"><span>밀어서 보기</span>{nxt}</div></div></div></article>')
     if spec["kind"] == "closing":
