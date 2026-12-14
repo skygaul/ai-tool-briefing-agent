@@ -21,6 +21,7 @@ from app.llm.gemini import GeminiLLM, to_gemini_schema
 from app.pipeline import Abort, Run, new_state, parse_json
 from app.cardnews import card_specs, render_cardnews
 from app.render import draft_issues, final_posts, parse_draft, parse_posts, render_briefing, x_weight
+from app.throttle import FailureLimiter
 from app.tools import ToolError, Toolbox, check_public_url, extract_page, quote_in_text, read_trace, write_atomic
 
 PAGE_TEXT = ("Notion AI now supports meeting notes that summarize calls automatically. " * 3
@@ -554,6 +555,106 @@ class RenderAndPipelineTests(unittest.TestCase):
 
     def test_parse_json_fenced(self):
         self.assertEqual(parse_json('```json\n{"a": 1}\n```'), {"a": 1})
+
+
+class FailureLimiterTests(unittest.TestCase):
+    def test_blocks_after_per_key_limit_and_recovers_after_window(self):
+        now = [0.0]
+        lim = FailureLimiter(per_key=3, overall=100, window=600, clock=lambda: now[0])
+        for _ in range(2):
+            lim.fail("a")
+        self.assertFalse(lim.blocked("a"))
+        lim.fail("a")
+        self.assertTrue(lim.blocked("a"))
+        self.assertFalse(lim.blocked("b"))  # 다른 요청자는 영향 없음
+        now[0] = 601
+        self.assertFalse(lim.blocked("a"))  # 10분이 지나면 풀린다
+
+    def test_overall_limit_blocks_everyone_even_with_changing_keys(self):
+        lim = FailureLimiter(per_key=10, overall=5, window=600, clock=lambda: 0.0)
+        for i in range(5):
+            lim.fail(f"spoofed-{i}")  # 요청자 주소를 바꿔 가며 시도해도
+        self.assertTrue(lim.blocked("new-key"))  # 전체 한도에서 막힌다
+
+
+try:
+    import app.web as web  # fastapi가 있는 환경(.venv)에서만 돈다
+except ImportError:
+    web = None
+
+
+@unittest.skipIf(web is None, "fastapi가 없는 환경")
+class WebGuardTests(unittest.TestCase):
+    def setUp(self):
+        import os
+        from types import SimpleNamespace
+        self.os, self.ns = os, SimpleNamespace
+        self.tmp = Path(tempfile.mkdtemp())
+        self.saved = (web.settings, dict(web._active), web._failures, os.environ.get("ACCESS_CODE"), os.environ.get("DAILY_RUN_LIMIT"))
+        web.settings = make_settings(self.tmp)
+        web._active.clear()
+        web._failures = FailureLimiter(per_key=3, overall=100)
+        os.environ["ACCESS_CODE"] = "right-code"
+        web.get_llm_once = lambda: object()
+
+    def tearDown(self):
+        settings, active, failures, code, limit = self.saved
+        web.settings, web._failures = settings, failures
+        web._active.clear(); web._active.update(active)
+        for key, value in (("ACCESS_CODE", code), ("DAILY_RUN_LIMIT", limit)):
+            if value is None:
+                self.os.environ.pop(key, None)
+            else:
+                self.os.environ[key] = value
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def request(self, ip="1.2.3.4"):
+        return self.ns(headers={"x-forwarded-for": f"9.9.9.9, {ip}"}, client=self.ns(host="10.0.0.1"))
+
+    def test_wrong_codes_lock_out_even_the_right_code(self):
+        req = self.request()
+        for _ in range(3):
+            with self.assertRaises(web.HTTPException) as caught:
+                web.check_access(req, "wrong")
+            self.assertEqual(caught.exception.status_code, 401)
+        with self.assertRaises(web.HTTPException) as caught:
+            web.check_access(req, "right-code")
+        self.assertEqual(caught.exception.status_code, 429)
+        web.check_access(self.request("5.6.7.8"), "right-code")  # 다른 요청자는 들어간다
+
+    def test_empty_code_is_not_counted_as_a_failure(self):
+        req = self.request()
+        for _ in range(10):
+            with self.assertRaises(web.HTTPException):
+                web.check_access(req, "")  # 화면을 여는 요청
+        web.check_access(req, "right-code")
+
+    def test_forged_first_forwarded_entry_does_not_change_the_key(self):
+        a = self.ns(headers={"x-forwarded-for": "1.1.1.1, 7.7.7.7"}, client=self.ns(host="10.0.0.1"))
+        b = self.ns(headers={"x-forwarded-for": "2.2.2.2, 7.7.7.7"}, client=self.ns(host="10.0.0.1"))
+        self.assertEqual(web.client_key(a), web.client_key(b))
+
+    def test_daily_limit_and_concurrency_hold_under_parallel_requests(self):
+        import threading, time
+        self.os.environ["DAILY_RUN_LIMIT"] = "2"
+        web.MAX_CONCURRENT, saved_max = 10, web.MAX_CONCURRENT  # 이 시험은 일일 한도만 본다
+        web.start = lambda run: None  # 스레드를 띄우지 않는다
+        results = []
+
+        def call():
+            try:
+                web.create_run(web.NewRun(topic="Notion AI", url=None))
+                results.append("ok")
+            except web.HTTPException as error:
+                results.append(error.status_code)
+
+        threads = [threading.Thread(target=call) for _ in range(8)]
+        [t.start() for t in threads]; [t.join() for t in threads]
+        web.MAX_CONCURRENT = saved_max
+        self.assertEqual(results.count("ok"), 2, results)  # 한도 2를 넘겨 만들어지지 않는다
+        self.assertEqual(results.count(429), 6)
+        ids = [p.name for p in (self.tmp / "data" / "runs").iterdir()]
+        self.assertEqual(len(ids), len(set(ids)))  # 같은 초에 만들어도 실행 폴더가 겹치지 않는다
 
 
 if __name__ == "__main__":

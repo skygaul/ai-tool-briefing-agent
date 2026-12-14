@@ -14,13 +14,14 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .config import ROOT, Settings, get_settings
 from .llm import LLMError, get_llm
 from .pipeline import STAGES, Abort, Run
+from .throttle import FailureLimiter
 from .tools import read_trace, write_atomic
 
 RUN_ID = re.compile(r"^\d{8}-\d{6}$")
@@ -32,6 +33,7 @@ app = FastAPI(title="FactBrew · AI·생산성 툴 브리핑 에이전트")
 _llm = None
 _active: dict[str, "WebRun"] = {}
 _lock = threading.Lock()
+_failures = FailureLimiter()  # 접속 코드 시도 제한(요청자별 10회, 전체 100회 / 10분)
 
 
 class WebRun(Run):
@@ -69,9 +71,23 @@ def get_llm_once():
     return _llm
 
 
-def check_access(x_access_code: str = Header(default="")) -> None:
+def client_key(request: Request) -> str:
+    """요청자 구분 키. 프록시 뒤에서는 마지막 X-Forwarded-For 항목(프록시가 덧붙인 값)을 쓰고, 없으면 연결 주소를 쓴다."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    last = forwarded.split(",")[-1].strip()
+    return last or (request.client.host if request.client else "unknown")
+
+
+def check_access(request: Request, x_access_code: str = Header(default="")) -> None:
     code = os.environ.get("ACCESS_CODE", "")
-    if code and not hmac.compare_digest(x_access_code.encode(), code.encode()):
+    if not code:
+        return
+    key = client_key(request)
+    if _failures.blocked(key):
+        raise HTTPException(429, "접속 코드를 너무 많이 틀렸습니다. 10분 뒤에 다시 시도하세요.")
+    if not hmac.compare_digest(x_access_code.encode(), code.encode()):
+        if x_access_code:  # 코드를 아직 넣지 않은 요청(화면이 열릴 때)은 실패로 세지 않는다
+            _failures.fail(key)
         raise HTTPException(401, "접속 코드가 필요합니다.")
 
 
@@ -96,7 +112,8 @@ def runs_today() -> int:
     return sum(1 for p in runs.iterdir() if p.name.startswith(prefix))
 
 
-def launch(run: WebRun) -> None:
+def start(run: WebRun) -> None:
+    """이미 _active에 등록된 실행을 백그라운드 스레드로 시작한다."""
     def target():
         try:
             run.execute()
@@ -107,8 +124,6 @@ def launch(run: WebRun) -> None:
             with _lock:
                 _active.pop(run.state["run_id"], None)
 
-    with _lock:
-        _active[run.state["run_id"]] = run
     threading.Thread(target=target, daemon=True).start()
 
 
@@ -152,15 +167,18 @@ def create_run(body: NewRun):
     if url and not re.match(r"^https?://", url):
         raise HTTPException(400, "URL은 http:// 또는 https://로 시작해야 합니다.")
     limit = int(os.environ.get("DAILY_RUN_LIMIT", "10") or 10)
-    if runs_today() >= limit:
-        raise HTTPException(429, f"오늘 실행 한도({limit}회)에 도달했습니다.")
-    if len(_active) >= MAX_CONCURRENT:
-        raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다. 잠시 후 다시 시도하세요.")
-    try:
-        run = WebRun.create(settings, get_llm_once(), topic, url)
-    except LLMError as error:
-        raise HTTPException(500, f"LLM 설정 오류: {error}")
-    launch(run)
+    # 한도·동시 실행 검사와 실행 생성·등록을 한 번에 한다. 나눠서 하면 동시에 온 요청이 둘 다 검사를 통과한다.
+    with _lock:
+        if runs_today() >= limit:
+            raise HTTPException(429, f"오늘 실행 한도({limit}회)에 도달했습니다.")
+        if len(_active) >= MAX_CONCURRENT:
+            raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다. 잠시 후 다시 시도하세요.")
+        try:
+            run = WebRun.create(settings, get_llm_once(), topic, url)
+        except LLMError as error:
+            raise HTTPException(500, f"LLM 설정 오류: {error}")
+        _active[run.state["run_id"]] = run
+    start(run)
     return {"run_id": run.state["run_id"]}
 
 
@@ -215,16 +233,18 @@ def approve(run_id: str, body: Approval):
 @app.post("/api/runs/{run_id}/resume", dependencies=[Depends(check_access)])
 def resume(run_id: str):
     state = read_state(run_id)
-    if run_id in _active:
-        raise HTTPException(409, "이미 실행 중입니다.")
     if state["stage"] == "published":
         raise HTTPException(409, "이미 완료된 실행입니다.")
-    if len(_active) >= MAX_CONCURRENT:
-        raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다.")
-    state["aborted"] = None
-    write_atomic(run_dir(run_id) / "state.json", json.dumps(state, ensure_ascii=False, indent=2))
-    run = WebRun.load(settings, get_llm_once(), run_id)
-    launch(run)
+    with _lock:  # 이미 실행 중인지, 동시 실행 수를 넘는지 확인하고 등록까지 한 번에 한다
+        if run_id in _active:
+            raise HTTPException(409, "이미 실행 중입니다.")
+        if len(_active) >= MAX_CONCURRENT:
+            raise HTTPException(429, "동시에 실행할 수 있는 수를 넘었습니다.")
+        state["aborted"] = None
+        write_atomic(run_dir(run_id) / "state.json", json.dumps(state, ensure_ascii=False, indent=2))
+        run = WebRun.load(settings, get_llm_once(), run_id)
+        _active[run_id] = run
+    start(run)
     return {"ok": True}
 
 

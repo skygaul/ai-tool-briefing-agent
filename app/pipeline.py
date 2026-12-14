@@ -12,7 +12,7 @@ import json
 import re
 import time
 import urllib.parse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .agents import planner_prompt, system_prompt
@@ -82,9 +82,15 @@ class Run:
     # ------------------------------------------------------------ 생성·로드
     @classmethod
     def create(cls, settings: Settings, llm: LLM, topic: str, url: str | None = None, **kwargs) -> "Run":
-        run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
-        run_dir = settings.data_dir / "runs" / run_id
-        run_dir.mkdir(parents=True, exist_ok=True)
+        moment = datetime.now()
+        while True:  # 같은 초에 만든 다른 실행의 폴더를 덮어쓰지 않도록, 이미 있으면 다음 초로 넘긴다
+            run_id = moment.strftime("%Y%m%d-%H%M%S")
+            run_dir = settings.data_dir / "runs" / run_id
+            try:
+                run_dir.mkdir(parents=True)
+                break
+            except FileExistsError:
+                moment += timedelta(seconds=1)
         run = cls(settings, llm, run_dir, new_state(topic, url, run_id), **kwargs)
         run.save()
         return run
