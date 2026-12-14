@@ -387,6 +387,16 @@ class RenderAndPipelineTests(unittest.TestCase):
         page = render_cardnews(state)
         self.assertIn("<b>SOURCE</b>notion.com", page)  # 그래도 대표 출처를 보여 준다
 
+    def test_cardnews_template_offers_every_theme_with_matching_css(self):
+        from app.cardnews import CARDNEWS_TEMPLATE
+        tpl = Path(CARDNEWS_TEMPLATE).read_text(encoding="utf-8")
+        themes = ["dark", "paper", "blue", "butter", "white", "green", "navy"]
+        for name in themes:
+            self.assertIn(f'<option value="{name}"', tpl)
+            if name != "dark":  # 기본(dark)은 속성 없이 기본 스타일을 쓴다
+                self.assertIn(f'.card[data-theme="{name}"]', tpl)
+        self.assertIn('THEMES = ["dark", "paper", "blue", "butter", "white", "green", "navy"]', tpl)
+
     def test_cardnews_escapes_text_and_skips_unmatched_highlight(self):
         state = new_state("<img src=x onerror=alert(1)>", None, "20261214-000000")
         evil = GOOD_DRAFT.replace("제목: 카드 제목 2\n강조: 제목", "제목: <b>굵게</b> 제목\n강조: 없는말")

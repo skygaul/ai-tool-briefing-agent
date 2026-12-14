@@ -18,6 +18,7 @@ h1{font-size:22px;line-height:1.35}
 .sub{font-size:13px;color:var(--muted);margin-top:4px}
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
 .tools label{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.tools select{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--paper);color:var(--ink)}
 .tools input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;width:170px;background:var(--paper);color:var(--ink)}
 button{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--ink);background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer}
 button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
@@ -47,36 +48,51 @@ h2{font-size:17px}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
 @media (max-width:420px){.cell{width:100%}}
 /* 카드: 다크 브리프, 포인트 색은 버터 옐로 */
-.a{background:#0c0d0c;color:#fff;font-family:var(--sans)}
+.a{--bgc:#0c0d0c;--tx:#fff;--t2:rgba(255,255,255,.81);--t3:rgba(255,255,255,.7);--tb:rgba(255,255,255,.88);--ac:var(--pt);--dot:var(--pt);--ln:rgba(255,255,255,.22);--chipbg:rgba(255,255,255,.1);--hf:var(--sans);
+  background:var(--bgc);color:var(--tx);font-family:var(--sans)}
 .a .bg{position:absolute;inset:0;background:
   radial-gradient(110% 60% at 85% 0%,color-mix(in srgb,var(--pt) 20%,transparent),transparent 62%),
   radial-gradient(90% 55% at 5% 38%,#2b3447,transparent 70%),
   linear-gradient(180deg,#1b1f1d 0%,#0c0d0c 75%)}
 .a .scrim{position:absolute;inset:0;background:linear-gradient(180deg,transparent 28%,rgba(12,13,12,.88) 60%,#0c0d0c 82%)}
-.a .top{display:flex;justify-content:space-between;font-size:calc(var(--u)*3);font-weight:500;color:rgba(255,255,255,.82)}
-.a .top b{color:#fff;font-weight:700}
+.a .top{display:flex;justify-content:space-between;font-size:calc(var(--u)*3);font-weight:500;color:var(--t2)}
+.a .top b{color:var(--tx);font-weight:700}
 .a .top .pg{font-weight:500}
-.a .top .pg i{font-style:normal;color:var(--pt);font-weight:900}
-.a .src{font-size:calc(var(--u)*2.6);margin-top:calc(var(--u)*2);color:rgba(255,255,255,.7)}
-.a .src b{font-weight:900;letter-spacing:.08em;margin-right:calc(var(--u)*1.5);color:#fff}
-.a .k{font-size:calc(var(--u)*3.1);font-weight:900;letter-spacing:.04em;color:var(--pt);margin-bottom:calc(var(--u)*2.4)}
-.a .k span{color:rgba(255,255,255,.9);margin-left:calc(var(--u)*1.5)}
-.a h3{font-size:calc(var(--u)*10.4);line-height:1.18;font-weight:900;letter-spacing:-.025em;text-wrap:balance}
-.a h3 em{font-style:normal;color:var(--pt)}
-.a p{font-size:calc(var(--u)*4.2);line-height:1.55;margin-top:calc(var(--u)*4);color:rgba(255,255,255,.86)}
-.a p b{color:var(--pt);font-weight:700}
+.a .top .pg i{font-style:normal;color:var(--ac);font-weight:900}
+.a .src{font-size:calc(var(--u)*2.6);margin-top:calc(var(--u)*2);color:var(--t3)}
+.a .src b{font-weight:900;letter-spacing:.08em;margin-right:calc(var(--u)*1.5);color:var(--tx)}
+.a .k{font-size:calc(var(--u)*3.1);font-weight:900;letter-spacing:.04em;color:var(--ac);margin-bottom:calc(var(--u)*2.4)}
+.a .k span{color:var(--tb);margin-left:calc(var(--u)*1.5)}
+.a h3{font-size:calc(var(--u)*10.4);line-height:1.18;font-weight:900;letter-spacing:-.025em;text-wrap:balance;font-family:var(--hf)}
+.a h3 em{font-style:normal;color:var(--ac)}
+.a p{font-size:calc(var(--u)*4.2);line-height:1.55;margin-top:calc(var(--u)*4);color:var(--tb)}
+.a p b{color:var(--ac);font-weight:700}
 .a blockquote{margin-top:calc(var(--u)*5);border-left:.calc(var(--u)*9) solid var(--pt);padding-left:calc(var(--u)*4);font-size:calc(var(--u)*4.5);line-height:1.55;font-weight:500}
-.a .chip{display:inline-flex;gap:calc(var(--u)*2);align-items:center;margin-top:calc(var(--u)*5);background:rgba(255,255,255,.1);border-radius:99px;padding:calc(var(--u)*1.6) calc(var(--u)*3.4);font-size:calc(var(--u)*2.8);align-self:flex-start}
-.a .chip i{display:block;width:calc(var(--u)*1.8);height:calc(var(--u)*1.8);border-radius:50%;background:var(--pt)}
-.a .ft{display:flex;justify-content:space-between;border-top:.calc(var(--u)*3) solid rgba(255,255,255,.22);margin-top:calc(var(--u)*5);padding-top:calc(var(--u)*3.2);font-size:calc(var(--u)*3);color:rgba(255,255,255,.8)}
-.a .ft b{color:var(--pt);font-weight:900;letter-spacing:.05em;margin-right:calc(var(--u)*1.5)}
-.a .ft strong{color:#fff;font-weight:700}
+.a .chip{display:inline-flex;gap:calc(var(--u)*2);align-items:center;margin-top:calc(var(--u)*5);background:var(--chipbg);border-radius:99px;padding:calc(var(--u)*1.6) calc(var(--u)*3.4);font-size:calc(var(--u)*2.8);align-self:flex-start}
+.a .chip i{display:block;width:calc(var(--u)*1.8);height:calc(var(--u)*1.8);border-radius:50%;background:var(--dot)}
+.a .ft{display:flex;justify-content:space-between;border-top:.calc(var(--u)*3) solid var(--ln);margin-top:calc(var(--u)*5);padding-top:calc(var(--u)*3.2);font-size:calc(var(--u)*3);color:var(--t2)}
+.a .ft b{color:var(--ac);font-weight:900;letter-spacing:.05em;margin-right:calc(var(--u)*1.5)}
+.a .ft strong{color:var(--tx);font-weight:700}
 
 
 .a .clamp3{-webkit-line-clamp:3}.a .clamp4{-webkit-line-clamp:4}.a .clamp7{-webkit-line-clamp:7}
-.a.fact p{font-size:calc(var(--u)*5.4);line-height:1.62;margin-top:calc(var(--u)*6);color:rgba(255,255,255,.92)}
-.a.fact .rule{width:calc(var(--u)*12);height:calc(var(--u)*1.2);background:var(--pt);margin-top:calc(var(--u)*6);border-radius:99px}
+.a.fact p{font-size:calc(var(--u)*5.4);line-height:1.62;margin-top:calc(var(--u)*6);color:var(--tx)}
+.a.fact .rule{width:calc(var(--u)*12);height:calc(var(--u)*1.2);background:var(--ac);margin-top:calc(var(--u)*6);border-radius:99px}
 .a h3,.a p,.a blockquote{word-break:keep-all;overflow-wrap:anywhere}  /* 한글은 단어(띄어쓰기) 단위로 줄을 바꾼다. 긴 영문 주소만 중간에서 자른다 */
+
+/* 카드 디자인 테마: data-theme 값에 따라 위 변수만 바꾼다(기본 dark는 속성 없음). 속성은 카드 자신에 붙여 PNG 저장 때도 유지된다 */
+.card[data-theme="paper"]{--bgc:#F6F1E7;--tx:#23303F;--t2:#566577;--t3:#566577;--tb:#23303F;--ac:#4B6C8F;--dot:#4B6C8F;--ln:#23303F;--chipbg:#E3DCCB;--hf:"Noto Serif KR","Nanum Myeongjo","Batang",serif;box-shadow:inset 0 0 0 calc(var(--u)*.5) #23303F}
+.card[data-theme="blue"]{--bgc:#4B6C8F;--tx:#FFFDF7;--t2:#DCE6F0;--t3:#DCE6F0;--tb:#FFFDF7;--ac:#F5D76E;--dot:#F5D76E;--ln:rgba(255,255,255,.35);--chipbg:rgba(255,255,255,.16)}
+.card[data-theme="butter"]{--bgc:#F5D76E;--tx:#1B1B1B;--t2:#3B3B3B;--t3:#3B3B3B;--tb:#1B1B1B;--ac:#1B1B1B;--dot:#F5D76E;--ln:#1B1B1B;--chipbg:#1B1B1B}
+.card[data-theme="butter"] .chip{color:#F5D76E}
+.card[data-theme="butter"] h3 em{background:#1B1B1B;color:#F5D76E;padding:0 .12em}
+.card[data-theme="white"]{--bgc:#FFFFFF;--tx:#1B1B1B;--t2:#777;--t3:#777;--tb:#444;--ac:#1B1B1B;--dot:#1B1B1B;--ln:#1B1B1B;--chipbg:#F0F0F0;box-shadow:inset 0 0 0 calc(var(--u)*.3) #D8D8D8}
+.card[data-theme="white"] h3 em{text-decoration:underline;text-decoration-thickness:calc(var(--u)*.6);text-underline-offset:calc(var(--u)*1.2)}
+.card[data-theme="green"]{--bgc:#E4EFDD;--tx:#1F3A2A;--t2:#3E5C49;--t3:#3E5C49;--tb:#1F3A2A;--ac:#1F3A2A;--dot:#1F3A2A;--ln:#1F3A2A;--chipbg:rgba(31,58,42,.1)}
+.card[data-theme="green"] h3 em{background:#F5E27A;padding:0 .12em}
+.card[data-theme="navy"]{--bgc:#14233A;--tx:#F2F5FA;--t2:#B9C6DA;--t3:#B9C6DA;--tb:#D3DCEA;--ac:#7FD1C7;--dot:#7FD1C7;--ln:rgba(127,209,199,.5);--chipbg:rgba(127,209,199,.14)}
+.card[data-theme="navy"] .bg{background:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px);background-size:calc(var(--u)*8) calc(var(--u)*8)}
+.card[data-theme]:not([data-theme="navy"]) .bg,.card[data-theme] .scrim{display:none}
 </style>
 </head>
 <body>
@@ -84,6 +100,7 @@ h2{font-size:17px}
   <header class="bar">
     <div><h1>{{TITLE}}</h1><p class="sub">{{SUBTITLE}}</p></div>
     <div class="tools">
+      <label for="theme">디자인 <select id="theme" aria-label="카드 디자인"><option value="dark">다크 브리프 (기본)</option><option value="paper">크림 종이</option><option value="blue">블루 솔리드</option><option value="butter">버터 옐로</option><option value="white">미니멀 화이트</option><option value="green">그린 노트</option><option value="navy">네이비 그리드</option></select></label>
       <label for="handle">계정 이름 <input id="handle" aria-describedby="status" type="text" value="@your_handle" autocomplete="off" maxlength="30"></label>
       <button id="zip" class="primary" type="button">모든 이미지 저장 (zip)</button>
     </div>
@@ -110,6 +127,16 @@ h2{font-size:17px}
     try { localStorage.setItem("cardnews-handle", handle.value); } catch (e) {}
   }
   handle.addEventListener("input", applyHandle); applyHandle();
+
+  // 디자인: 모든 카드에 data-theme을 붙이고(PNG 저장 때 복제본에도 따라간다) 이 브라우저에 기억한다
+  var themeSel = $("#theme"), THEMES = ["dark", "paper", "blue", "butter", "white", "green", "navy"];
+  try { var st = localStorage.getItem("cardnews-theme"); if (st && THEMES.indexOf(st) >= 0) themeSel.value = st; } catch (e) {}
+  function applyTheme() {
+    var v = themeSel.value;
+    document.querySelectorAll(".card").forEach(function (c) { if (v === "dark") c.removeAttribute("data-theme"); else c.setAttribute("data-theme", v); });
+    try { localStorage.setItem("cardnews-theme", v); } catch (e) {}
+  }
+  themeSel.addEventListener("change", applyTheme); applyTheme();
 
   // 카드 → PNG: 계산된 스타일을 모두 인라인으로 복사해 SVG foreignObject에 넣고 캔버스에 그린다(외부 라이브러리 없음)
   function inlineStyles(src, dst) {
