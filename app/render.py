@@ -178,6 +178,8 @@ def summary_text(state: dict, parsed: dict) -> str:
     sources = len({f["source_url"] for f in state["facts"]})
     selection = parsed.get("selection", "").strip().splitlines()
     chosen = selection[0].strip("-* ").strip() if selection else "미정"
+    # 작가가 "선택한 각도: ..." 형태로 쓰면 아래 문장의 라벨과 겹치므로 선행 라벨을 뗀다.
+    chosen = re.sub(r"^\**선택한 각도\**\s*[:：]\s*\**", "", chosen).strip() or "미정"
     return f"{state['topic']}: 출처 {sources}곳에서 검증된 사실 {len(state['facts'])}개를 모았습니다. 선택한 각도: {chosen}"
 
 

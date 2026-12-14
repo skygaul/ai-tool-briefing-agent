@@ -270,6 +270,12 @@ class RenderAndPipelineTests(unittest.TestCase):
         state["draft"] = GOOD_DRAFT
         state["facts"] = self.facts
         self.assertNotIn("미정", render_briefing(state))
+        # 선택 줄이 "- 선택한 각도: ..." 라벨을 달고 와도 요약에 라벨이 두 번 나오지 않는다
+        state["draft"] = GOOD_DRAFT.replace("새 기능 소개 — 근거가 가장 많음 [f1]",
+                                            "- 선택한 각도: 새 기능 소개 (근거가 가장 많음)")
+        page = render_briefing(state)
+        self.assertIn("선택한 각도: 새 기능 소개", page)
+        self.assertNotIn("선택한 각도: 선택한 각도", page)
 
     def test_missing_date_routing_follows_dated_fact_count(self):
         undated_two = [dict(f) for f in self.facts]
