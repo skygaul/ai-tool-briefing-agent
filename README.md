@@ -206,6 +206,7 @@ python -m unittest discover -s tests -v
 | 변수 | 설명 |
 | --- | --- |
 | `GEMINI_API_KEY` | Gemini API 키(필수) |
+| `GEMINI_API_KEY_2` | 선택. 첫 키가 한도(429)에 걸리면 이 키로 바로 넘어갑니다. 한도는 Google Cloud 프로젝트마다 따로이므로 다른 프로젝트에서 만든 키를 쓰세요 |
 | `SEARCH_API_KEY` | Tavily 검색 API 키(필수) |
 | `LLM_PROVIDER` | 기본 `gemini`. `claude`는 어댑터 골격만 있음 |
 | `LLM_MODEL_RESEARCHER` / `_WRITER` / `_FACT_CHECKER` | 역할별 모델. 기본 `gemini-3.5-flash-lite` |

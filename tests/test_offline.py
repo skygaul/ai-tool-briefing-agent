@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.agents import system_prompt
 from app.config import Settings
-from app.llm.base import LLM, LLMResponse, ToolCall, Usage
+from app.llm.base import LLM, LLMError, LLMResponse, ToolCall, Usage
 from app.llm.gemini import GeminiLLM, to_gemini_schema
 from app.pipeline import Abort, Run, new_state, parse_json
 from app.cardnews import card_specs, render_cardnews
@@ -190,6 +190,30 @@ class AdapterTests(unittest.TestCase):
         r = llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
         self.assertEqual((r.text, r.retries, r.usage.total), ("hi", 1, 6))
         self.assertEqual(sleeps, [3])
+
+    def test_quota_429_switches_to_second_key_without_waiting(self):
+        sleeps = []
+        llm = GeminiLLM("k1", sleep=sleeps.append, extra_keys=("k2",))
+        used = []
+        ok = (200, {"candidates": [{"content": {"role": "model", "parts": [{"text": "hi"}]}}], "usageMetadata": {}}, 0.1)
+
+        def post(model, body):
+            used.append(llm.api_key)
+            return (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "quota"}}, 0.1) if llm.api_key == "k1" else ok
+        llm._post = post
+        r = llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
+        self.assertEqual((r.text, used, sleeps, llm.key_switches), ("hi", ["k1", "k2"], [], 1))
+        llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
+        self.assertEqual(used[-1], "k2")  # 한도가 찬 첫 키로 되돌아가지 않는다
+
+    def test_all_keys_exhausted_falls_back_to_normal_backoff(self):
+        sleeps = []
+        llm = GeminiLLM("k1", sleep=sleeps.append, extra_keys=("k2",))
+        llm._post = lambda model, body: (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "quota"}}, 0.1)
+        with self.assertRaises(LLMError) as caught:
+            llm.generate(model="m", system="", messages=[{"role": "user", "text": "x"}])
+        self.assertTrue(sleeps)
+        self.assertNotIn("k1", str(caught.exception))
 
     def test_fatal_not_retried_and_fallback(self):
         llm = GeminiLLM("k", fallback_model="fb", sleep=lambda s: None)

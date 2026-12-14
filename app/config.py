@@ -52,6 +52,7 @@ class Settings:
     price_in_per_m: float    # 100만 토큰당 입력 단가(USD). 무료 티어는 0
     price_out_per_m: float   # 100만 토큰당 출력(사고 포함) 단가(USD)
     tool_cache: bool         # 평가 재현성: 검색·페이지 결과 캐시 고정
+    gemini_extra_keys: tuple = ()  # GEMINI_API_KEY_2, _3: 첫 키의 한도가 차면 쓴다
     verify_quotes: bool = True  # False면 record_fact가 원문 대조 없이 기록(평가용 비교 설정)
 
     def model_for(self, role: str) -> str:
@@ -64,6 +65,7 @@ def get_settings() -> Settings:
     return Settings(
         provider=os.environ.get("LLM_PROVIDER", "gemini"),
         gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
+        gemini_extra_keys=tuple(k for k in (os.environ.get("GEMINI_API_KEY_2", ""), os.environ.get("GEMINI_API_KEY_3", "")) if k),
         search_api_key=os.environ.get("SEARCH_API_KEY", ""),
         model_researcher=os.environ.get("LLM_MODEL_RESEARCHER", default_model),
         model_writer=os.environ.get("LLM_MODEL_WRITER", default_model),
